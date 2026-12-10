@@ -1,4 +1,6 @@
-data
+data/*
+!data/bday.mp4
+!data/cc.mp4
 output
 env
 outputs
