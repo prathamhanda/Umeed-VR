@@ -22,11 +22,29 @@ def _get_python_executable(root_dir: str) -> str:
     return sys.executable
 
 
+def _get_execution_providers() -> list[str]:
+    env_val = os.getenv("FACEFUSION_EXECUTION_PROVIDERS", "").strip()
+    if env_val:
+        return [p.strip() for p in env_val.split(",") if p.strip()]
+    return ["coreml"] if sys.platform == "darwin" else ["cpu"]
+
+
+def _resolve_input_path(root_dir: str, path: str) -> str:
+    abs_path = os.path.abspath(path)
+    if os.path.exists(abs_path):
+        return abs_path
+    if not os.path.isabs(path):
+        rel_path = os.path.abspath(os.path.join(root_dir, path))
+        if os.path.exists(rel_path):
+            return rel_path
+    return abs_path
+
+
 def swap_face(source_image: str, target_video: str, output_video: str = None) -> str:
     root_dir = os.path.dirname(os.path.abspath(__file__))
 
-    abs_source = os.path.abspath(source_image)
-    abs_target = os.path.abspath(target_video)
+    abs_source = _resolve_input_path(root_dir, source_image)
+    abs_target = _resolve_input_path(root_dir, target_video)
 
     if not os.path.exists(abs_source):
         raise FileNotFoundError(f"Source image not found: {abs_source}")
@@ -50,7 +68,7 @@ def swap_face(source_image: str, target_video: str, output_video: str = None) ->
         "-t", abs_target,
         "-o", abs_output,
         "--processors", "face_swapper", "expression_restorer", "face_enhancer", "frame_enhancer",
-        "--execution-providers", "coreml"
+        "--execution-providers", *_get_execution_providers()
     ]
 
     facefusion_dir = os.path.join(root_dir, "facefusion")
@@ -73,8 +91,8 @@ def swap_face(source_image: str, target_video: str, output_video: str = None) ->
 async def swap_face_async(source_image: str, target_video: str, output_video: str = None) -> str:
     root_dir = os.path.dirname(os.path.abspath(__file__))
 
-    abs_source = os.path.abspath(source_image)
-    abs_target = os.path.abspath(target_video)
+    abs_source = _resolve_input_path(root_dir, source_image)
+    abs_target = _resolve_input_path(root_dir, target_video)
 
     if not os.path.exists(abs_source):
         raise FileNotFoundError(f"Source image not found: {abs_source}")
@@ -98,7 +116,7 @@ async def swap_face_async(source_image: str, target_video: str, output_video: st
         "-t", abs_target,
         "-o", abs_output,
         "--processors", "face_swapper", "expression_restorer", "face_enhancer", "frame_enhancer",
-        "--execution-providers", "coreml"
+        "--execution-providers", *_get_execution_providers()
     ]
 
     facefusion_dir = os.path.join(root_dir, "facefusion")

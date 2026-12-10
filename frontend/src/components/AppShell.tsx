@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Mascot } from "./Mascot";
+import { BackendUrlPill } from "./BackendUrlBar";
 import { useApp } from "../lib/store";
 import { CHILDREN } from "../mock/data";
 import { ACCENT_BG_500 } from "../lib/accent";
@@ -132,15 +133,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          {/* Persistent, small, scoped trust signal - always blue, never dominant */}
-          <NavLink
-            to="/settings/privacy"
-            title="Your data is encrypted and protected - view privacy details"
-            className="flex items-center gap-1.5 rounded-full bg-trust-50 border border-trust-100 pl-3 pr-3.5 py-1.5 min-h-[36px] text-trust-700 hover:bg-trust-100/70 transition-colors shrink-0"
-          >
-            <ShieldCheck size={16} className="text-trust-500 shrink-0" />
-            <span className="text-xs font-semibold hidden sm:inline">Data protected</span>
-          </NavLink>
+          <div className="flex items-center gap-2 shrink-0">
+            <BackendUrlPill />
+            {/* Persistent, small, scoped trust signal - always blue, never dominant */}
+            <NavLink
+              to="/settings/privacy"
+              title="Your data is encrypted and protected - view privacy details"
+              className="flex items-center gap-1.5 rounded-full bg-trust-50 border border-trust-100 pl-3 pr-3.5 py-1.5 min-h-[36px] text-trust-700 hover:bg-trust-100/70 transition-colors shrink-0"
+            >
+              <ShieldCheck size={16} className="text-trust-500 shrink-0" />
+              <span className="text-xs font-semibold hidden sm:inline">Data protected</span>
+            </NavLink>
+          </div>
         </header>
 
         <main className="flex-1 px-5 py-6 sm:px-8 sm:py-8 max-w-6xl w-full mx-auto">{children}</main>

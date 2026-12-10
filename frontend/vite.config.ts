@@ -12,6 +12,34 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
+      '/health': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/jobs': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/videos': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/outputs': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/data': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/assets': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
       '/vr-classroom': {
         target: 'http://localhost:8000',
         changeOrigin: true,

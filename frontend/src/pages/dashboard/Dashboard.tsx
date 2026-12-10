@@ -3,15 +3,15 @@ import { Sparkles, Glasses, ArrowRight, Star } from "lucide-react";
 import { Mascot } from "../../components/Mascot";
 import { Button, Card, MiniTrend, Pill, SectionHeading } from "../../components/ui";
 import { useApp } from "../../lib/store";
-import { ATEC_HISTORY, CHILDREN, MILESTONES, STORIES } from "../../mock/data";
+import { ATEC_HISTORY, CHILDREN, MILESTONES } from "../../mock/data";
 
 export default function Dashboard() {
-  const { activeChildId, session } = useApp();
+  const { activeChildId, session, stories } = useApp();
   const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
   const atec = ATEC_HISTORY[child.id] ?? [];
   const latest = atec[atec.length - 1];
   const overallTrend = atec.map((a) => a.speech + a.sociability + a.sensory + a.behavior);
-  const recentStory = STORIES.find((s) => s.childId === child.id);
+  const recentStory = stories.find((s) => s.childId === child.id);
   const recentMilestone = [...MILESTONES].reverse().find((m) => m.childId === child.id);
 
   return (

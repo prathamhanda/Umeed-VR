@@ -3,18 +3,18 @@ import { Link } from "react-router-dom";
 import { Search, Sparkles, Glasses, Star } from "lucide-react";
 import { Card, Pill, SectionHeading } from "../../components/ui";
 import { useApp } from "../../lib/store";
-import { STORIES, VR_SCENARIOS } from "../../mock/data";
+import { VR_SCENARIOS } from "../../mock/data";
 
 type FilterType = "all" | "story" | "vr";
 
 export default function ActivityLibrary() {
-  const { activeChildId } = useApp();
+  const { activeChildId, stories: allStories } = useApp();
   const [query, setQuery] = useState("");
   const [type, setType] = useState<FilterType>("all");
 
   const stories = useMemo(
-    () => STORIES.filter((s) => s.childId === activeChildId && s.title.toLowerCase().includes(query.toLowerCase())),
-    [activeChildId, query]
+    () => allStories.filter((s) => s.childId === activeChildId && s.title.toLowerCase().includes(query.toLowerCase())),
+    [allStories, activeChildId, query]
   );
   const vr = useMemo(
     () => VR_SCENARIOS.filter((v) => v.title.toLowerCase().includes(query.toLowerCase())),
@@ -57,7 +57,14 @@ export default function ActivityLibrary() {
           </h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {stories.map((s) => (
-              <Link key={s.id} to={`/stories/${s.id}`}>
+              <Link
+                key={s.id}
+                to={
+                  s.status === "pending" || s.status === "processing" || s.status === "failed"
+                    ? `/stories/generate/${encodeURIComponent(s.id)}`
+                    : `/stories/${encodeURIComponent(s.id)}`
+                }
+              >
                 <Card className="h-full hover:shadow-md transition-shadow">
                   <div className="h-24 rounded-xl bg-sage-50 flex items-center justify-center mb-3">
                     <Sparkles size={28} className="text-sage-400" />

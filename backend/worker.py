@@ -1,8 +1,12 @@
-import asyncio
 from arq.connections import RedisSettings
-from db import async_session, REDIS_HOST, REDIS_PORT, REDIS_PASSWORD, REDIS_SSL
-from schemas import Job
+from db import async_session, init_db, REDIS_HOST, REDIS_PORT, REDIS_PASSWORD, REDIS_SSL
+from schemas import Job, VideoJob
 from pipeline import swap_face_async
+from video_pipeline import generate_video_async
+
+
+async def startup(ctx):
+    await init_db()
 
 async def swap_face_task(ctx, job_id: str):
     print(f"[Worker] Starting face swap task for Job ID: {job_id}")
@@ -46,10 +50,69 @@ async def swap_face_task(ctx, job_id: str):
                 db_job.error_message = error_msg
                 await db.commit()
 
+
+async def generate_video_task(ctx, job_id: str):
+    print(f"[Worker] Starting ByteDance V1 Lite video task for VideoJob ID: {job_id}")
+
+    async with async_session() as db:
+        job = await db.get(VideoJob, job_id)
+        if not job:
+            print(f"[Worker] Error: VideoJob {job_id} not found in database.")
+            return
+
+        job.status = "processing"
+        await db.commit()
+
+        model = job.model
+        settings = dict(job.settings or {})
+        settings.setdefault("prompt", job.prompt)
+
+    async def _save_external_task_id(task_id: str):
+        async with async_session() as db:
+            db_job = await db.get(VideoJob, job_id)
+            if db_job:
+                db_job.external_task_id = task_id
+                await db.commit()
+
+    try:
+        result = await generate_video_async(
+            model=model,
+            settings=settings,
+            job_id=job_id,
+            on_task_created=_save_external_task_id,
+        )
+
+        async with async_session() as db:
+            db_job = await db.get(VideoJob, job_id)
+            if db_job and db_job.status != "completed":
+                db_job.status = "completed"
+                db_job.external_task_id = result["task_id"]
+                db_job.output_video = result["output_video"]
+                db_job.remote_video_url = result["remote_video_url"]
+                await db.commit()
+                print(
+                    f"[Worker] Success: VideoJob {job_id} completed successfully. "
+                    f"Output: {result['output_video']}"
+                )
+
+    except Exception as e:
+        error_msg = str(e)
+        print(f"[Worker] Failure: VideoJob {job_id} failed. Error: {error_msg}")
+
+        async with async_session() as db:
+            db_job = await db.get(VideoJob, job_id)
+            if db_job and db_job.status not in ["completed", "failed"]:
+                db_job.status = "failed"
+                db_job.error_message = error_msg
+                await db.commit()
+
+
 class WorkerSettings:
-    functions = [swap_face_task]
+    functions = [swap_face_task, generate_video_task]
+    on_startup = startup
+    job_timeout = 1200
     redis_settings = RedisSettings(
-        host=REDIS_HOST,
+        host=REDIS_HOST or "localhost",
         port=REDIS_PORT,
         password=REDIS_PASSWORD,
         ssl=REDIS_SSL.lower() in ("true", "1", "yes") if isinstance(REDIS_SSL, str) else bool(REDIS_SSL)
