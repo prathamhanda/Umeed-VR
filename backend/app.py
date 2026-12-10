@@ -40,6 +40,8 @@ with gr.Blocks(title="UMEED Backend API") as demo:
 
 
 def _attach_umeed_api(fastapi_app):
+    existing_routes = list(fastapi_app.router.routes)
+
     @fastapi_app.get("/health", tags=["health"])
     async def health_check():
         return {
@@ -59,6 +61,10 @@ def _attach_umeed_api(fastapi_app):
     fastapi_app.include_router(tts_router)
     fastapi_app.include_router(auth_router)
     fastapi_app.include_router(app_router)
+
+    # Prepend UMEED API & static routes before Gradio's catch-all SPA route
+    new_routes = fastapi_app.router.routes[len(existing_routes):]
+    fastapi_app.router.routes[:] = list(new_routes) + existing_routes
 
 
 if __name__ == "__main__":
