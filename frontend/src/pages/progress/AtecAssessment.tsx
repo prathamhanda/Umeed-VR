@@ -28,12 +28,27 @@ const SCALE = [
 ];
 
 export default function AtecAssessment() {
-  const { activeChildId } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const { activeChildId, addAtecEntry, childrenList } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const navigate = useNavigate();
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const answeredCount = Object.keys(answers).length;
+
+  async function handleSubmitAtec() {
+    const speechScore = (answers[0] ?? 0) + (answers[1] ?? 0);
+    const sociabilityScore = (answers[2] ?? 0) + (answers[3] ?? 0);
+    const sensoryScore = (answers[4] ?? 0) + (answers[5] ?? 0);
+    const healthScore = (answers[6] ?? 0) + (answers[7] ?? 0);
+    await addAtecEntry({
+      childId: child.id,
+      speechScore,
+      sociabilityScore,
+      sensoryScore,
+      healthScore,
+    });
+    setSubmitted(true);
+  }
 
   if (submitted) {
     return (
@@ -91,7 +106,7 @@ export default function AtecAssessment() {
         size="lg"
         className="mt-6"
         disabled={answeredCount < QUESTIONS.length}
-        onClick={() => setSubmitted(true)}
+        onClick={() => void handleSubmitAtec()}
       >
         Save check-in
       </Button>

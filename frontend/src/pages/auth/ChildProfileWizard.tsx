@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Camera, Check } from "lucide-react";
 import { Mascot } from "../../components/Mascot";
 import { Button, Card, Screen } from "../../components/ui";
+import { useApp } from "../../lib/store";
 
 const DIAGNOSES = ["Autism", "ADHD", "Cerebral Palsy"] as const;
 const SENSORY = ["Low noise", "Dim lighting", "Soft textures", "Frequent breaks", "Predictable routine", "Visual schedules"];
@@ -11,6 +12,7 @@ const STEPS = ["Basics", "Diagnosis & sensory needs", "Photo"];
 
 export default function ChildProfileWizard() {
   const navigate = useNavigate();
+  const { addChild } = useApp();
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [age, setAge] = useState("6");
@@ -22,9 +24,25 @@ export default function ChildProfileWizard() {
     setList(list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
   }
 
-  function next() {
-    if (step < STEPS.length - 1) setStep(step + 1);
-    else navigate("/onboarding/consent");
+  async function next() {
+    if (step < STEPS.length - 1) {
+      setStep(step + 1);
+    } else {
+      const validDiagnoses = diagnoses.filter(
+        (d): d is "Autism" | "ADHD" | "Cerebral Palsy" =>
+          d === "Autism" || d === "ADHD" || d === "Cerebral Palsy"
+      );
+      await addChild({
+        name: name.trim() || "Aarav",
+        age: Math.max(2, Math.min(17, parseInt(age, 10) || 6)),
+        diagnosis: validDiagnoses.length > 0 ? validDiagnoses : ["Autism"],
+        sensoryPreferences: sensory,
+        photoConsent: true,
+        avatarColor: "coral",
+        focusArea: "Social learning",
+      });
+      navigate("/onboarding/consent");
+    }
   }
 
   return (

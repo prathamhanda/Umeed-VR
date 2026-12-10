@@ -23,6 +23,7 @@ import { SCENARIO_ICON } from "../../lib/icons";
 import {
   BYTEDANCE_I2V_MODEL,
   BYTEDANCE_T2V_MODEL,
+  createFaceSwapJob,
   createVideoStoryJob,
   resolveMediaUrl,
   uploadChildPhoto,
@@ -74,8 +75,8 @@ function buildSocialStoryPrompt(
 export default function CreateStory() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { activeChildId, backendUrl, addStory } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const { activeChildId, backendHealth, backendUrl, addStory, childrenList } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
 
   const initialMode: GeneratorMode = searchParams.get("mode") === "swap" ? "swap" : "video";
   const initialTargetVideo = searchParams.get("targetVideo") ?? "";
@@ -258,7 +259,7 @@ export default function CreateStory() {
     }
   }
 
-  function handleGenerateSwap(e: React.FormEvent) {
+  async function handleGenerateSwap(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
@@ -273,6 +274,42 @@ export default function CreateStory() {
     }
 
     const now = Date.now();
+    if (backendHealth.status === "connected") {
+      setSubmitting(true);
+      try {
+        const resp = await createFaceSwapJob(backendUrl, {
+          source_image: cleanSource,
+          target_video: selectedPreset.targetVideo,
+        });
+        const storyId = `swap-${resp.job_id}`;
+        addStory({
+          id: storyId,
+          backendJobId: resp.job_id,
+          jobKind: "swap",
+          status: resp.status,
+          sourceImage: cleanSource,
+          targetVideo: selectedPreset.targetVideo,
+          outputVideo: null,
+          duration: selectedPreset.duration,
+          templateId: selectedPreset.id === "bday" ? "tpl-birthday" : "tpl-grocery",
+          childId: child.id,
+          title: swapTitle.trim() || `${child.name}'s ${selectedPreset.title}`,
+          skillArea: selectedPreset.skillArea,
+          createdAt: resp.created_at.slice(0, 10),
+          favorite: false,
+          accent: selectedPreset.accent,
+          thumbnail: selectedPreset.scenario,
+          isSample: false,
+        });
+        navigate(`/stories/generate/${encodeURIComponent(storyId)}`);
+        return;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to submit face-swap job.");
+        setSubmitting(false);
+        return;
+      }
+    }
+
     const jobSuffix = `${selectedPreset.id}-${now.toString(36)}`;
     const storyId = `swap-${jobSuffix}`;
 

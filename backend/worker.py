@@ -107,8 +107,59 @@ async def generate_video_task(ctx, job_id: str):
                 await db.commit()
 
 
+async def chain_story_task(ctx, job_id: str):
+    """Stage 1 (Text-to-Video) -> Stage 2 (FaceFusion swap) chained task."""
+    print(f"[Worker] Starting chained story task for Job ID: {job_id}")
+
+    async with async_session() as db:
+        job = await db.get(Job, job_id)
+        if not job:
+            print(f"[Worker] Error: Job {job_id} not found in database.")
+            return
+        job.status = "processing"
+        await db.commit()
+        source = job.source_image
+        settings = dict(job.settings or {})
+
+    try:
+        video_res = await generate_video_async(
+            model=settings.get("model") or "bytedance/v1-lite-text-to-video",
+            settings={
+                "prompt": settings.get("prompt", ""),
+                "duration": settings.get("duration", 5),
+                "resolution": settings.get("resolution", "720p"),
+                "aspect_ratio": settings.get("aspect_ratio", "16:9"),
+            },
+            job_id=f"chain-{job_id}",
+        )
+        target_video = video_res["output_video"]
+        output_path = await swap_face_async(
+            source_image=source,
+            target_video=target_video,
+            output_video=settings.get("output_video"),
+        )
+
+        async with async_session() as db:
+            db_job = await db.get(Job, job_id)
+            if db_job:
+                db_job.target_video = target_video
+                db_job.status = "completed"
+                db_job.output_video = output_path
+                await db.commit()
+                print(f"[Worker] Success: Chained Job {job_id} completed. Output: {output_path}")
+    except Exception as e:
+        error_msg = str(e)
+        print(f"[Worker] Failure: Chained Job {job_id} failed. Error: {error_msg}")
+        async with async_session() as db:
+            db_job = await db.get(Job, job_id)
+            if db_job:
+                db_job.status = "failed"
+                db_job.error_message = error_msg
+                await db.commit()
+
+
 class WorkerSettings:
-    functions = [swap_face_task, generate_video_task]
+    functions = [swap_face_task, generate_video_task, chain_story_task]
     on_startup = startup
     job_timeout = 1200
     redis_settings = RedisSettings(

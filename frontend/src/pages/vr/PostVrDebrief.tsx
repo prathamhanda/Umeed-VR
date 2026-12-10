@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Mascot } from "../../components/Mascot";
 import { Button, Card, EmojiReactionPicker, MascotBubble, Pill, REACTIONS, SectionHeading, type ReactionKey } from "../../components/ui";
+import { useApp } from "../../lib/store";
 import { VR_SCENARIOS } from "../../mock/data";
 
 function parseInitialFeeling(raw: string | null): ReactionKey | undefined {
@@ -23,11 +24,27 @@ export default function PostVrDebrief() {
   const capeWorn = searchParams.get("capeWorn") === "true";
   const sensorySteps = searchParams.get("sensorySteps");
 
+  const { activeChildId, addVrSession } = useApp();
   const [reaction, setReaction] = useState<ReactionKey | undefined>(() =>
     parseInitialFeeling(searchParams.get("feeling"))
   );
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState(false);
+
+  async function handleSave() {
+    const ratingMap: Record<string, number> = { happy: 5, calm: 4, neutral: 3, anxious: 2, overwhelmed: 1 };
+    await addVrSession({
+      childId: activeChildId,
+      scenarioId: scenario.id,
+      title: scenario.title,
+      language: lang ?? "hinglish",
+      durationSec: 600,
+      comfortRating: reaction ? (ratingMap[reaction] ?? 4) : 4,
+      notes: notes.trim() || undefined,
+      completed,
+    });
+    setSaved(true);
+  }
 
   return (
     <div data-accent="sage" className="px-4 py-8">
@@ -73,7 +90,7 @@ export default function PostVrDebrief() {
             <Button variant="secondary" onClick={() => navigate("/vr")}>Back to VR library</Button>
           </Card>
         ) : (
-          <Button size="lg" className="w-full" onClick={() => setSaved(true)}>
+          <Button size="lg" className="w-full" onClick={() => void handleSave()}>
             Save debrief
           </Button>
         )}

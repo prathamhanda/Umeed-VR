@@ -28,10 +28,10 @@ const NAV = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { session, logout, activeChildId, setActiveChildId } = useApp();
+  const { session, logout, activeChildId, setActiveChildId, childrenList } = useApp();
   const navigate = useNavigate();
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const activeChild = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const activeChild = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
 
   return (
     <div className="min-h-screen bg-cream flex">
@@ -101,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
               {switcherOpen && (
                 <div className="absolute mt-2 w-64 rounded-2xl border border-border bg-paper shadow-lg p-2 z-20">
-                  {CHILDREN.map((c) => (
+                  {childrenList.map((c) => (
                     <button
                       key={c.id}
                       onClick={() => {

@@ -44,6 +44,21 @@ class SwapRequest(BaseModel):
         return _validate_mp4_filename(v)
 
 
+class ChainJobRequest(BaseModel):
+    source_image: str
+    prompt: str = Field(..., min_length=1, max_length=10000)
+    model: Optional[VideoGenerationModel] = None
+    duration: Literal[5, 10] = 5
+    resolution: VideoResolution = "720p"
+    aspect_ratio: Optional[VideoAspectRatio] = "16:9"
+    output_video: Optional[str] = None
+
+    @field_validator("output_video")
+    @classmethod
+    def validate_output_video(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_mp4_filename(v)
+
+
 class JobSubmitResponse(BaseModel):
     job_id: str
     status: str

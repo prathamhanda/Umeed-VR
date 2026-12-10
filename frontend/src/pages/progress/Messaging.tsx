@@ -5,24 +5,24 @@ import { useApp } from "../../lib/store";
 import { CARE_TEAM, CHILDREN, JOURNAL } from "../../mock/data";
 
 export default function Messaging() {
-  const { activeChildId, session } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
-  const [entries, setEntries] = useState(JOURNAL.filter((j) => j.childId === activeChildId));
+  const { activeChildId, addMessage, childrenList, messages } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
+  const remoteEntries = messages
+    .filter((m) => m.childId === activeChildId)
+    .map((m) => ({
+      id: m.id,
+      author: m.senderName,
+      role: m.senderRole,
+      childId: m.childId,
+      date: m.createdAt.slice(0, 10),
+      message: m.body,
+    }));
+  const entries = remoteEntries.length > 0 ? remoteEntries : JOURNAL.filter((j) => j.childId === activeChildId);
   const [draft, setDraft] = useState("");
 
-  function send() {
+  async function send() {
     if (!draft.trim()) return;
-    setEntries((e) => [
-      ...e,
-      {
-        id: `local-${Date.now()}`,
-        author: session?.name ?? "You",
-        role: session?.role ?? "parent",
-        childId: activeChildId,
-        date: new Date().toISOString().slice(0, 10),
-        message: draft.trim(),
-      },
-    ]);
+    await addMessage(activeChildId, draft.trim());
     setDraft("");
   }
 

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import type { GeneratedStory, Role } from "../mock/data";
+import type { ChildProfile, GeneratedStory, Role } from "../mock/data";
 import { CHILDREN, STORIES } from "../mock/data";
 import {
   BackendApiError,
@@ -9,6 +9,28 @@ import {
   type HealthResponse,
   type JobStatus,
 } from "./storyApi";
+import {
+  createAtecApi,
+  createChildApi,
+  createMessageApi,
+  createStoryApi,
+  createVrSessionApi,
+  deleteStoryApi,
+  fetchAtecApi,
+  fetchMeApi,
+  fetchMessagesApi,
+  fetchStoriesApi,
+  fetchVrSessionsApi,
+  loginApi,
+  patchAccessibilityApi,
+  patchConsentApi,
+  patchStoryApi,
+  registerApi,
+  type ApiAtecEntry,
+  type ApiChildProfile,
+  type ApiMessage,
+  type ApiVrSession,
+} from "./apiClient";
 import { getSimulatedSwapProgress, type SimulatedSwapMeta } from "./faceSwapPresets";
 
 interface Session {
@@ -52,8 +74,14 @@ export interface BackendHealthState {
 
 interface AppState {
   session: Session | null;
+  token: string | null;
   login: (session: Session) => void;
+  loginWithBackend: (email: string, password: string) => Promise<void>;
+  registerWithBackend: (name: string, email: string, password: string, role: Role) => Promise<void>;
   logout: () => void;
+  acceptConsent: () => Promise<void>;
+  childrenList: ChildProfile[];
+  addChild: (child: Omit<ChildProfile, "id"> & { preferredLanguage?: string }) => Promise<ChildProfile>;
   activeChildId: string;
   setActiveChildId: (id: string) => void;
   accessibility: AccessibilitySettings;
@@ -72,6 +100,12 @@ interface AppState {
   toggleFavoriteStory: (id: string) => void;
   setStoryReaction: (id: string, reaction: string) => void;
   addStoryNote: (id: string, note: string) => void;
+  vrSessions: ApiVrSession[];
+  addVrSession: (payload: Omit<ApiVrSession, "id" | "createdAt">) => Promise<void>;
+  atecEntries: ApiAtecEntry[];
+  addAtecEntry: (payload: Omit<ApiAtecEntry, "id" | "totalScore" | "createdAt">) => Promise<void>;
+  messages: ApiMessage[];
+  addMessage: (childId: string, body: string) => Promise<void>;
 }
 
 const defaultAccessibility: AccessibilitySettings = {
@@ -154,8 +188,29 @@ function loadInitialStories(): StoryItem[] {
   return reconcileSimulatedSwaps([...saved, ...missingSeeds]);
 }
 
+function mapApiChild(c: ApiChildProfile): ChildProfile {
+  const diagParts = c.diagnosis
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s): s is "Autism" | "ADHD" | "Cerebral Palsy" =>
+      s === "Autism" || s === "ADHD" || s === "Cerebral Palsy"
+    );
+  return {
+    id: c.id,
+    name: c.name,
+    age: c.age,
+    diagnosis: diagParts.length > 0 ? diagParts : ["Autism"],
+    sensoryPreferences: c.sensoryPreferences ?? [],
+    photoConsent: true,
+    avatarColor: c.avatarColor ?? "coral",
+    focusArea: "Social learning",
+  };
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => load("umeed.session", null));
+  const [token, setToken] = useState<string | null>(() => load("umeed.token", null));
+  const [childrenList, setChildrenList] = useState<ChildProfile[]>(() => load("umeed.children", CHILDREN));
   const [activeChildId, setActiveChildId] = useState<string>(() => load("umeed.activeChild", CHILDREN[0].id));
   const [accessibility, setAccessibility] = useState<AccessibilitySettings>(() =>
     load("umeed.accessibility", defaultAccessibility)
@@ -164,13 +219,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [backendUrl, setBackendUrlState] = useState<string>(loadInitialBackendUrl);
   const [backendHealth, setBackendHealth] = useState<BackendHealthState>({ status: "checking" });
   const [stories, setStories] = useState<StoryItem[]>(loadInitialStories);
+  const [vrSessions, setVrSessions] = useState<ApiVrSession[]>(() => load("umeed.vrSessions", []));
+  const [atecEntries, setAtecEntries] = useState<ApiAtecEntry[]>(() => load("umeed.atec", []));
+  const [messages, setMessages] = useState<ApiMessage[]>(() => load("umeed.messages", []));
 
   useEffect(() => {
     localStorage.setItem("umeed.session", JSON.stringify(session));
   }, [session]);
   useEffect(() => {
+    localStorage.setItem("umeed.token", JSON.stringify(token));
+  }, [token]);
+  useEffect(() => {
+    localStorage.setItem("umeed.children", JSON.stringify(childrenList));
+  }, [childrenList]);
+  useEffect(() => {
     localStorage.setItem("umeed.activeChild", JSON.stringify(activeChildId));
   }, [activeChildId]);
+  useEffect(() => {
+    localStorage.setItem("umeed.vrSessions", JSON.stringify(vrSessions));
+  }, [vrSessions]);
+  useEffect(() => {
+    localStorage.setItem("umeed.atec", JSON.stringify(atecEntries));
+  }, [atecEntries]);
+  useEffect(() => {
+    localStorage.setItem("umeed.messages", JSON.stringify(messages));
+  }, [messages]);
   useEffect(() => {
     localStorage.setItem("umeed.accessibility", JSON.stringify(accessibility));
     const html = document.documentElement;
@@ -254,50 +327,335 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [backendUrl]);
 
-  const addStory = useCallback((story: StoryItem) => {
-    setStories((prev) => {
-      const exists = prev.some((item) => item.id === story.id);
-      if (exists) {
-        return prev.map((item) => (item.id === story.id ? { ...item, ...story } : item));
+  const hydrateFromBackend = useCallback(
+    async (authToken: string, targetUrl: string) => {
+      try {
+        const me = await fetchMeApi(targetUrl, authToken);
+        setSession({
+          name: me.user.name,
+          email: me.user.email,
+          role: me.user.role === "therapist" ? "therapist" : "parent",
+        });
+        if (me.user.accessibility) {
+          setAccessibility(me.user.accessibility);
+        }
+        if (me.children.length > 0) {
+          const mapped = me.children.map(mapApiChild);
+          setChildrenList(mapped);
+          setActiveChildId((prev) => (mapped.some((c) => c.id === prev) ? prev : mapped[0].id));
+          setOnboardingComplete(true);
+        } else {
+          setChildrenList([]);
+        }
+        const [remoteStories, remoteVr, remoteAtec, remoteMsgs] = await Promise.all([
+          fetchStoriesApi(targetUrl, authToken).catch(() => []),
+          fetchVrSessionsApi(targetUrl, authToken).catch(() => []),
+          fetchAtecApi(targetUrl, authToken).catch(() => []),
+          fetchMessagesApi(targetUrl, authToken).catch(() => []),
+        ]);
+        if (Array.isArray(remoteStories) && remoteStories.length > 0) {
+          setStories([...(remoteStories as unknown as StoryItem[]), ...SEED_STORIES]);
+        }
+        if (Array.isArray(remoteVr)) setVrSessions(remoteVr);
+        if (Array.isArray(remoteAtec)) setAtecEntries(remoteAtec);
+        if (Array.isArray(remoteMsgs)) setMessages(remoteMsgs);
+      } catch {
+        // Keep local state if token is expired or backend is offline
       }
-      return [story, ...prev];
-    });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (token && backendHealth.status === "connected") {
+      void hydrateFromBackend(token, backendUrl);
+    }
+  }, [token, backendHealth.status, backendUrl, hydrateFromBackend]);
+
+  const loginWithBackend = useCallback(
+    async (email: string, password: string) => {
+      const res = await loginApi(backendUrl, { email, password });
+      setToken(res.access_token);
+      setSession({
+        name: res.user.name,
+        email: res.user.email,
+        role: res.user.role === "therapist" ? "therapist" : "parent",
+      });
+      if (res.user.accessibility) setAccessibility(res.user.accessibility);
+      if (res.children.length > 0) {
+        const mapped = res.children.map(mapApiChild);
+        setChildrenList(mapped);
+        setActiveChildId(mapped[0].id);
+        setOnboardingComplete(true);
+      } else {
+        setChildrenList([]);
+        setOnboardingComplete(false);
+      }
+      await hydrateFromBackend(res.access_token, backendUrl);
+    },
+    [backendUrl, hydrateFromBackend]
+  );
+
+  const registerWithBackend = useCallback(
+    async (name: string, email: string, password: string, role: Role) => {
+      const res = await registerApi(backendUrl, { name, email, password, role });
+      setToken(res.access_token);
+      setSession({
+        name: res.user.name,
+        email: res.user.email,
+        role: res.user.role === "therapist" ? "therapist" : "parent",
+      });
+      setChildrenList([]);
+      setOnboardingComplete(false);
+    },
+    [backendUrl]
+  );
+
+  const logout = useCallback(() => {
+    setToken(null);
+    setSession(null);
+    setChildrenList(CHILDREN);
+    setActiveChildId(CHILDREN[0].id);
   }, []);
 
-  const updateStory = useCallback((id: string, patch: Partial<StoryItem>) => {
-    setStories((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  }, []);
+  const acceptConsent = useCallback(async () => {
+    if (token) {
+      await patchConsentApi(backendUrl, token, true).catch(() => {});
+    }
+  }, [backendUrl, token]);
 
-  const deleteStory = useCallback((id: string) => {
-    setStories((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const addChild = useCallback(
+    async (child: Omit<ChildProfile, "id"> & { preferredLanguage?: string }): Promise<ChildProfile> => {
+      if (token) {
+        try {
+          const created = await createChildApi(backendUrl, token, {
+            name: child.name,
+            age: child.age,
+            diagnosis: child.diagnosis.join(", ") || "Autism",
+            preferredLanguage: child.preferredLanguage ?? "hinglish",
+            sensoryPreferences: child.sensoryPreferences,
+            avatarColor: child.avatarColor,
+          });
+          const mapped = mapApiChild(created);
+          setChildrenList((prev) => [...prev, mapped]);
+          setActiveChildId(mapped.id);
+          return mapped;
+        } catch {
+          // fall back to local
+        }
+      }
+      const localChild: ChildProfile = { ...child, id: `child-${Date.now()}` };
+      setChildrenList((prev) => [...prev, localChild]);
+      setActiveChildId(localChild.id);
+      return localChild;
+    },
+    [backendUrl, token]
+  );
 
-  const toggleFavoriteStory = useCallback((id: string) => {
-    setStories((prev) => prev.map((item) => (item.id === id ? { ...item, favorite: !item.favorite } : item)));
-  }, []);
+  const addStory = useCallback(
+    (story: StoryItem) => {
+      setStories((prev) => {
+        const exists = prev.some((item) => item.id === story.id);
+        if (exists) {
+          return prev.map((item) => (item.id === story.id ? { ...item, ...story } : item));
+        }
+        return [story, ...prev];
+      });
+      if (token && !story.isSample) {
+        void createStoryApi(backendUrl, token, {
+          id: story.id,
+          childId: story.childId,
+          title: story.title,
+          skillArea: story.skillArea,
+          scenario: story.thumbnail ?? "birthday",
+          templateId: story.templateId,
+          jobKind: story.jobKind ?? "video",
+          backendJobId: story.backendJobId,
+          status: story.status ?? "pending",
+          model: story.model,
+          prompt: story.prompt,
+          duration: story.duration ?? 8,
+          aspectRatio: story.aspectRatio,
+          sourceImage: story.sourceImage,
+          targetVideo: story.targetVideo,
+          outputVideo: story.outputVideo,
+          remoteVideoUrl: story.remoteVideoUrl,
+          externalTaskId: story.externalTaskId,
+          errorMessage: story.errorMessage,
+          accent: story.accent,
+        }).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
 
-  const setStoryReaction = useCallback((id: string, reaction: string) => {
-    setStories((prev) => prev.map((item) => (item.id === id ? { ...item, reaction } : item)));
-  }, []);
+  const updateStory = useCallback(
+    (id: string, patch: Partial<StoryItem>) => {
+      setStories((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+      if (token) {
+        void patchStoryApi(backendUrl, token, id, patch as Record<string, unknown>).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
 
-  const addStoryNote = useCallback((id: string, note: string) => {
-    const trimmed = note.trim();
-    if (!trimmed) return;
-    setStories((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, notes: [trimmed, ...(item.notes ?? [])] } : item
-      )
-    );
-  }, []);
+  const deleteStory = useCallback(
+    (id: string) => {
+      setStories((prev) => prev.filter((item) => item.id !== id));
+      if (token) {
+        void deleteStoryApi(backendUrl, token, id).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
+
+  const toggleFavoriteStory = useCallback(
+    (id: string) => {
+      let nextFav = false;
+      setStories((prev) =>
+        prev.map((item) => {
+          if (item.id === id) {
+            nextFav = !item.favorite;
+            return { ...item, favorite: nextFav };
+          }
+          return item;
+        })
+      );
+      if (token) {
+        void patchStoryApi(backendUrl, token, id, { favorite: nextFav }).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
+
+  const setStoryReaction = useCallback(
+    (id: string, reaction: string) => {
+      setStories((prev) => prev.map((item) => (item.id === id ? { ...item, reaction } : item)));
+      if (token) {
+        void patchStoryApi(backendUrl, token, id, { reaction }).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
+
+  const addStoryNote = useCallback(
+    (id: string, note: string) => {
+      const trimmed = note.trim();
+      if (!trimmed) return;
+      let nextNotes: string[] = [];
+      setStories((prev) =>
+        prev.map((item) => {
+          if (item.id === id) {
+            nextNotes = [trimmed, ...(item.notes ?? [])];
+            return { ...item, notes: nextNotes };
+          }
+          return item;
+        })
+      );
+      if (token) {
+        void patchStoryApi(backendUrl, token, id, { notes: nextNotes }).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
+
+  const addVrSession = useCallback(
+    async (payload: Omit<ApiVrSession, "id" | "createdAt">) => {
+      if (token) {
+        try {
+          const created = await createVrSessionApi(backendUrl, token, payload);
+          setVrSessions((prev) => [created, ...prev]);
+          return;
+        } catch {
+          // fallback
+        }
+      }
+      setVrSessions((prev) => [
+        { ...payload, id: `vr-${Date.now()}`, createdAt: new Date().toISOString() },
+        ...prev,
+      ]);
+    },
+    [backendUrl, token]
+  );
+
+  const addAtecEntry = useCallback(
+    async (payload: Omit<ApiAtecEntry, "id" | "totalScore" | "createdAt">) => {
+      if (token) {
+        try {
+          const created = await createAtecApi(backendUrl, token, payload);
+          setAtecEntries((prev) => [created, ...prev]);
+          return;
+        } catch {
+          // fallback
+        }
+      }
+      const total =
+        payload.speechScore + payload.sociabilityScore + payload.sensoryScore + payload.healthScore;
+      setAtecEntries((prev) => [
+        {
+          ...payload,
+          id: `atec-${Date.now()}`,
+          totalScore: total,
+          createdAt: new Date().toISOString().slice(0, 10),
+        },
+        ...prev,
+      ]);
+    },
+    [backendUrl, token]
+  );
+
+  const addMessage = useCallback(
+    async (childId: string, body: string) => {
+      const trimmed = body.trim();
+      if (!trimmed) return;
+      if (token) {
+        try {
+          const created = await createMessageApi(backendUrl, token, { childId, body: trimmed });
+          setMessages((prev) => [...prev, created]);
+          return;
+        } catch {
+          // fallback
+        }
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-${Date.now()}`,
+          childId,
+          senderName: session?.name ?? "Parent",
+          senderRole: session?.role ?? "parent",
+          body: trimmed,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    },
+    [backendUrl, session, token]
+  );
+
+  const updateAccessibility = useCallback(
+    (patch: Partial<AccessibilitySettings>) => {
+      setAccessibility((prev) => ({ ...prev, ...patch }));
+      if (token) {
+        void patchAccessibilityApi(backendUrl, token, patch).catch(() => {});
+      }
+    },
+    [backendUrl, token]
+  );
 
   const value: AppState = {
     session,
+    token,
     login: setSession,
-    logout: () => setSession(null),
+    loginWithBackend,
+    registerWithBackend,
+    logout,
+    acceptConsent,
+    childrenList,
+    addChild,
     activeChildId,
     setActiveChildId,
     accessibility,
-    updateAccessibility: (patch) => setAccessibility((prev) => ({ ...prev, ...patch })),
+    updateAccessibility,
     onboardingComplete,
     completeOnboarding: () => setOnboardingComplete(true),
     backendUrl,
@@ -312,6 +670,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toggleFavoriteStory,
     setStoryReaction,
     addStoryNote,
+    vrSessions,
+    addVrSession,
+    atecEntries,
+    addAtecEntry,
+    messages,
+    addMessage,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

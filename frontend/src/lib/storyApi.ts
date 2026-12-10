@@ -385,3 +385,24 @@ export async function uploadChildPhoto(
     timeoutMs: 30000,
   });
 }
+
+export interface ChainJobPayload {
+  source_image: string;
+  prompt: string;
+  model?: VideoModel;
+  duration?: 5 | 10;
+  resolution?: VideoResolution;
+  aspect_ratio?: VideoAspectRatio;
+  output_video?: string;
+}
+
+export async function createChainedStoryJob(
+  backendUrl: string,
+  payload: ChainJobPayload
+): Promise<SwapJobSubmitResponse> {
+  return apiFetch<SwapJobSubmitResponse>(backendUrl, "/jobs/chain", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    timeoutMs: 25000,
+  });
+}

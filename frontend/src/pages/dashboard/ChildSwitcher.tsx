@@ -2,11 +2,10 @@ import { Link } from "react-router-dom";
 import { Check, Plus } from "lucide-react";
 import { Button, Card, Pill, SectionHeading } from "../../components/ui";
 import { useApp } from "../../lib/store";
-import { CHILDREN } from "../../mock/data";
 import { ACCENT_BG_500 } from "../../lib/accent";
 
 export default function ChildSwitcher() {
-  const { activeChildId, setActiveChildId, session } = useApp();
+  const { activeChildId, setActiveChildId, session, childrenList } = useApp();
 
   return (
     <div data-accent="sage">
@@ -20,7 +19,7 @@ export default function ChildSwitcher() {
       />
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {CHILDREN.map((c) => (
+        {childrenList.map((c) => (
           <Card key={c.id} className={c.id === activeChildId ? "border-sage-400 ring-2 ring-sage-100" : ""}>
             <div className="flex items-center gap-3 mb-3">
               <span className={`w-12 h-12 rounded-full flex items-center justify-center text-lg font-semibold text-white ${ACCENT_BG_500[c.avatarColor]}`}>

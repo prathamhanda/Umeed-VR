@@ -27,8 +27,8 @@ const WEBXR_SCENARIO_PATHS: Record<string, string> = {
 export default function PreVrBriefing() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { activeChildId, accessibility } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const { activeChildId, accessibility, childrenList } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const scenario = VR_SCENARIOS.find((v) => v.id === id) ?? VR_SCENARIOS[0];
   const [lang, setLang] = useState<string>("hinglish");
 

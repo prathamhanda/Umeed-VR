@@ -13,8 +13,8 @@ const SECTIONS = [
 ];
 
 export default function Reports() {
-  const { activeChildId } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const { activeChildId, childrenList } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const [selected, setSelected] = useState<string[]>(SECTIONS.map((s) => s.key));
   const [generated, setGenerated] = useState(false);
   const history = ATEC_HISTORY[child.id] ?? [];

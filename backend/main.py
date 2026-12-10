@@ -16,6 +16,8 @@ from db import (
 )
 from routes import router
 from tts import router as tts_router
+from auth_routes import router as auth_router
+from app_routes import router as app_router
 
 
 @asynccontextmanager
@@ -113,3 +115,5 @@ if os.path.isdir(vr_barbershop_dir):
 
 app.include_router(router)
 app.include_router(tts_router)
+app.include_router(auth_router)
+app.include_router(app_router)

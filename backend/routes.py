@@ -10,6 +10,7 @@ from db import get_db
 from schemas import Job, VideoJob
 from models import (
     SwapRequest,
+    ChainJobRequest,
     VideoGenerateRequest,
     VideoJobSubmitResponse,
     VideoJobResponse,
@@ -17,7 +18,7 @@ from models import (
     UploadImageRequest,
 )
 from video_pipeline import extract_result_url, download_video_async
-from worker import swap_face_task, generate_video_task
+from worker import swap_face_task, generate_video_task, chain_story_task
 
 router = APIRouter()
 
@@ -156,6 +157,39 @@ async def create_job(req: SwapRequest, request: Request, db: AsyncSession = Depe
     else:
         _schedule_in_process_task(request, swap_face_task({}, new_job.id))
         print(f"[API] Job {new_job.id} scheduled in-process (Redis unavailable).")
+
+    return {
+        "job_id": new_job.id,
+        "status": new_job.status,
+        "created_at": new_job.created_at,
+    }
+
+
+@router.post("/jobs/chain", status_code=202)
+async def create_chained_job(req: ChainJobRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """Generate a Stage 1 template video and automatically personalize it with FaceFusion."""
+    job_settings = {
+        "prompt": req.prompt,
+        "model": req.model or "bytedance/v1-lite-text-to-video",
+        "duration": req.duration,
+        "resolution": req.resolution,
+        "aspect_ratio": req.aspect_ratio or "16:9",
+        "output_video": req.output_video,
+    }
+    new_job = Job(
+        source_image=req.source_image,
+        target_video="pending-stage-1",
+        settings=job_settings,
+    )
+    db.add(new_job)
+    await db.commit()
+    await db.refresh(new_job)
+
+    redis_pool = getattr(request.app.state, "redis_pool", None)
+    if redis_pool is not None:
+        await redis_pool.enqueue_job("chain_story_task", new_job.id)
+    else:
+        _schedule_in_process_task(request, chain_story_task({}, new_job.id))
 
     return {
         "job_id": new_job.id,

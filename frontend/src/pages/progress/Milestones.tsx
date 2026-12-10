@@ -7,8 +7,8 @@ import { CHILDREN, MILESTONES } from "../../mock/data";
 const ICONS = { star: Star, leaf: Leaf, sun: Sun, heart: Heart } as const;
 
 export default function Milestones() {
-  const { activeChildId } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const { activeChildId, childrenList } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const milestones = MILESTONES.filter((m) => m.childId === activeChildId);
 
   return (

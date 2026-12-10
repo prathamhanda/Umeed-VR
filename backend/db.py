@@ -5,10 +5,15 @@ from sqlalchemy.orm import declarative_base
 
 load_dotenv()
 
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATABASE_URL = os.getenv("DATABASE_URL")
 connect_args = {}
 
-if DATABASE_URL:
+if not DATABASE_URL:
+    _local_db_path = os.path.join(_BASE_DIR, "umeed_local.db").replace("\\", "/")
+    DATABASE_URL = f"sqlite+aiosqlite:///{_local_db_path}"
+    connect_args["check_same_thread"] = False
+elif DATABASE_URL:
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
     elif DATABASE_URL.startswith("postgresql://"):

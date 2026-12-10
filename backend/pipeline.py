@@ -29,6 +29,17 @@ def _get_execution_providers() -> list[str]:
     return ["coreml"] if sys.platform == "darwin" else ["cpu"]
 
 
+def _get_processors() -> list[str]:
+    env_val = os.getenv("FACEFUSION_PROCESSORS", "").strip()
+    if env_val:
+        return [p.strip() for p in env_val.split(",") if p.strip()]
+    providers = _get_execution_providers()
+    if providers == ["cpu"]:
+        # Optimized preset for CPU-only containers (e.g. Hugging Face Spaces 16 GB RAM)
+        return ["face_swapper", "face_enhancer"]
+    return ["face_swapper", "expression_restorer", "face_enhancer", "frame_enhancer"]
+
+
 def _resolve_input_path(root_dir: str, path: str) -> str:
     abs_path = os.path.abspath(path)
     if os.path.exists(abs_path):
@@ -67,7 +78,7 @@ def swap_face(source_image: str, target_video: str, output_video: str = None) ->
         "-s", abs_source,
         "-t", abs_target,
         "-o", abs_output,
-        "--processors", "face_swapper", "expression_restorer", "face_enhancer", "frame_enhancer",
+        "--processors", *_get_processors(),
         "--execution-providers", *_get_execution_providers()
     ]
 
@@ -115,7 +126,7 @@ async def swap_face_async(source_image: str, target_video: str, output_video: st
         "-s", abs_source,
         "-t", abs_target,
         "-o", abs_output,
-        "--processors", "face_swapper", "expression_restorer", "face_enhancer", "frame_enhancer",
+        "--processors", *_get_processors(),
         "--execution-providers", *_get_execution_providers()
     ]
 

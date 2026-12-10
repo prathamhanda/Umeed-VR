@@ -11,13 +11,34 @@ export default function Login() {
   const [role, setRole] = useState<Role>("parent");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("amittal4_be22@thapar.edu");
-  const { login, onboardingComplete } = useApp();
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { login, loginWithBackend, registerWithBackend, backendHealth, onboardingComplete } = useApp();
   const navigate = useNavigate();
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    login({ name: name || (role === "parent" ? "Parent" : "Dr. Therapist"), email, role });
-    navigate(onboardingComplete ? "/dashboard" : "/onboarding/child");
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (backendHealth.status === "connected") {
+        if (mode === "signup") {
+          await registerWithBackend(name.trim() || (role === "parent" ? "Parent" : "Dr. Therapist"), email, password, role);
+          navigate("/onboarding/child");
+        } else {
+          await loginWithBackend(email, password);
+          navigate("/dashboard");
+        }
+      } else {
+        login({ name: name || (role === "parent" ? "Parent" : "Dr. Therapist"), email, role });
+        navigate(onboardingComplete ? "/dashboard" : "/onboarding/child");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -90,18 +111,28 @@ export default function Login() {
               <span className="text-sm font-semibold text-ink">Password</span>
               <input
                 type="password"
-                defaultValue="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                minLength={6}
                 className="min-h-[44px] rounded-xl border border-border px-4 focus:border-coral-500 outline-none"
                 required
               />
             </label>
-            <Button type="submit" size="lg" className="mt-2">
-              {mode === "signup" ? "Create account" : "Log in"}
+            {error && (
+              <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 m-0">
+                {error}
+              </p>
+            )}
+            <Button type="submit" size="lg" disabled={submitting} className="mt-2">
+              {submitting ? "Please wait..." : mode === "signup" ? "Create account" : "Log in"}
             </Button>
           </form>
         </Card>
         <p className="text-center text-ink-faint text-xs mt-4">
-          This is a demo build with mock data - no real accounts are created.
+          {backendHealth.status === "connected"
+            ? "Connected to Umeed backend — accounts are saved securely in PostgreSQL."
+            : "Backend offline — demo mode will use local browser storage."}
         </p>
       </div>
     </Screen>

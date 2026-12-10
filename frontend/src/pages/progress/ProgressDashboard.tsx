@@ -12,8 +12,8 @@ const DOMAINS: { key: "speech" | "sociability" | "sensory" | "behavior"; label: 
 ];
 
 export default function ProgressDashboard() {
-  const { activeChildId } = useApp();
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const { activeChildId, childrenList } = useApp();
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const history = ATEC_HISTORY[child.id] ?? [];
   const latest = history[history.length - 1];
   const first = history[0];

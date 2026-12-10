@@ -13,11 +13,11 @@ const CHARACTERS = ["Just my child", "Child + one friend", "Child + sibling", "C
 export default function StoryRemix() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { stories, activeChildId, backendUrl, addStory } = useApp();
+  const { stories, activeChildId, backendUrl, addStory, childrenList } = useApp();
 
   const decodedId = id ? decodeURIComponent(id) : undefined;
   const story = stories.find((s) => s.id === decodedId) ?? stories[0];
-  const child = CHILDREN.find((c) => c.id === activeChildId) ?? CHILDREN[0];
+  const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const template = STORY_TEMPLATES.find((t) => t.id === story.templateId);
 
   const [location, setLocation] = useState(LOCATIONS[0]);
