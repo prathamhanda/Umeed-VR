@@ -74,7 +74,7 @@ if __name__ == "__main__":
         except Exception as exc:
             print(f"[HF Space] Warning: DB init skipped ({exc})")
 
-    demo.launch(prevent_thread_lock=True)
+    demo.launch(ssr_mode=False, prevent_thread_lock=True)
     if getattr(demo, "app", None) is not None:
         _attach_umeed_api(demo.app)
     while True:
