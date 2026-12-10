@@ -26,6 +26,7 @@ export function BackendUrlPill() {
   }, [open]);
 
   const isChecking = backendHealth.status === "checking";
+  const isWaking = backendHealth.status === "waking";
   const isConnected = backendHealth.status === "connected";
   const isError = backendHealth.status === "error";
 
@@ -45,18 +46,20 @@ export function BackendUrlPill() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        title="Configure backend server URL"
+        title={isWaking ? "Server is waking from standby (30–60s)" : "Configure backend server URL"}
         className={`flex items-center gap-2 rounded-full border pl-2.5 pr-3 py-1.5 min-h-[36px] text-xs font-semibold transition-colors ${
           isConnected
             ? "bg-sage-50 border-sage-100 text-sage-600 hover:bg-sage-100/60"
-            : isError
-              ? "bg-coral-50 border-coral-300 text-coral-700 hover:bg-coral-100/70"
-              : "bg-cream-100 border-border text-ink-soft hover:bg-cream-200/70"
+            : isWaking
+              ? "bg-yellow-50 border-yellow-200 text-yellow-700 hover:bg-yellow-100/60"
+              : isError
+                ? "bg-coral-50 border-coral-300 text-coral-700 hover:bg-coral-100/70"
+                : "bg-cream-100 border-border text-ink-soft hover:bg-cream-200/70"
         }`}
       >
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
-            isChecking
+            isChecking || isWaking
               ? "bg-yellow-500 animate-pulse"
               : isConnected
                 ? "bg-sage-500"
@@ -65,8 +68,8 @@ export function BackendUrlPill() {
                   : "bg-ink-faint"
           }`}
         />
-        <span className="hidden sm:inline">Story server</span>
-        <span className="sm:hidden">Server</span>
+        <span className="hidden sm:inline">{isWaking ? "Waking server…" : "Story server"}</span>
+        <span className="sm:hidden">{isWaking ? "Waking…" : "Server"}</span>
       </button>
 
       {open && (

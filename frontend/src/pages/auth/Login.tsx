@@ -130,7 +130,12 @@ export default function Login() {
             </Button>
           </form>
         </Card>
-        {backendHealth.status !== "connected" && (
+        {backendHealth.status === "waking" && (
+          <p className="text-center text-ink-soft text-xs mt-4">
+            Waking up the server from standby — please wait a moment (usually 30–60 seconds).
+          </p>
+        )}
+        {backendHealth.status === "error" && (
           <p className="text-center text-ink-faint text-xs mt-4">
             Backend offline — demo mode will use local browser storage.
           </p>

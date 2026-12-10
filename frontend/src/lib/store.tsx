@@ -68,7 +68,7 @@ export interface StoryItem extends GeneratedStory {
 }
 
 export interface BackendHealthState {
-  status: "idle" | "checking" | "connected" | "error";
+  status: "idle" | "checking" | "waking" | "connected" | "error";
   data?: HealthResponse;
   error?: string;
   checkedAt?: number;
@@ -317,23 +317,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    checkBackendHealth(backendUrl, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setBackendHealth({ status: "connected", data, checkedAt: Date.now() });
-        }
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        const message =
-          err instanceof BackendApiError
-            ? err.message
-            : err instanceof Error
+    let retryTimer: number | undefined;
+    let attempts = 0;
+    const maxWakeAttempts = 8;
+
+    // If initial /health takes > 2.5s, surface a subtle "waking" state for sleeping free-tier servers
+    const slowTimer = window.setTimeout(() => {
+      if (!controller.signal.aborted) {
+        setBackendHealth((prev) =>
+          prev.status === "checking" ? { ...prev, status: "waking" } : prev
+        );
+      }
+    }, 2500);
+
+    function runCheck() {
+      checkBackendHealth(backendUrl, controller.signal)
+        .then((data) => {
+          window.clearTimeout(slowTimer);
+          if (!controller.signal.aborted) {
+            setBackendHealth({ status: "connected", data, checkedAt: Date.now() });
+          }
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          attempts += 1;
+          const status = err instanceof BackendApiError ? err.status : undefined;
+          const isWakeable =
+            attempts < maxWakeAttempts &&
+            (status === 502 || status === 503 || status === 504 || Boolean(err instanceof BackendApiError && err.isNetworkError));
+
+          if (isWakeable) {
+            setBackendHealth({ status: "waking", checkedAt: Date.now() });
+            retryTimer = window.setTimeout(runCheck, 5000);
+            return;
+          }
+
+          window.clearTimeout(slowTimer);
+          const message =
+            err instanceof BackendApiError
               ? err.message
-              : "Could not reach backend service.";
-        setBackendHealth({ status: "error", error: message, checkedAt: Date.now() });
-      });
-    return () => controller.abort();
+              : err instanceof Error
+                ? err.message
+                : "Could not reach backend service.";
+          setBackendHealth({ status: "error", error: message, checkedAt: Date.now() });
+        });
+    }
+
+    runCheck();
+    return () => {
+      controller.abort();
+      window.clearTimeout(slowTimer);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+    };
   }, [backendUrl]);
 
   const hydrateFromBackend = useCallback(
