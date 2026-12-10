@@ -130,11 +130,11 @@ export default function Login() {
             </Button>
           </form>
         </Card>
-        <p className="text-center text-ink-faint text-xs mt-4">
-          {backendHealth.status === "connected"
-            ? "Connected to Umeed backend — accounts are saved securely in PostgreSQL."
-            : "Backend offline — demo mode will use local browser storage."}
-        </p>
+        {backendHealth.status !== "connected" && (
+          <p className="text-center text-ink-faint text-xs mt-4">
+            Backend offline — demo mode will use local browser storage.
+          </p>
+        )}
       </div>
     </Screen>
   );
