@@ -16,6 +16,8 @@ import {
   createStoryApi,
   createVrSessionApi,
   deleteStoryApi,
+  deleteUserAccountApi,
+  exportUserDataApi,
   fetchAtecApi,
   fetchMeApi,
   fetchMessagesApi,
@@ -79,7 +81,10 @@ interface AppState {
   loginWithBackend: (email: string, password: string) => Promise<void>;
   registerWithBackend: (name: string, email: string, password: string, role: Role) => Promise<void>;
   logout: () => void;
+  consentAccepted: boolean;
   acceptConsent: () => Promise<void>;
+  exportMyData: () => Promise<Record<string, unknown>>;
+  deleteMyAccount: () => Promise<void>;
   childrenList: ChildProfile[];
   addChild: (child: Omit<ChildProfile, "id"> & { preferredLanguage?: string }) => Promise<ChildProfile>;
   activeChildId: string;
@@ -216,6 +221,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     load("umeed.accessibility", defaultAccessibility)
   );
   const [onboardingComplete, setOnboardingComplete] = useState<boolean>(() => load("umeed.onboarded", false));
+  const [consentAccepted, setConsentAccepted] = useState<boolean>(() => load("umeed.consent", false));
   const [backendUrl, setBackendUrlState] = useState<string>(loadInitialBackendUrl);
   const [backendHealth, setBackendHealth] = useState<BackendHealthState>({ status: "checking" });
   const [stories, setStories] = useState<StoryItem[]>(loadInitialStories);
@@ -255,6 +261,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem("umeed.onboarded", JSON.stringify(onboardingComplete));
   }, [onboardingComplete]);
+  useEffect(() => {
+    localStorage.setItem("umeed.consent", JSON.stringify(consentAccepted));
+  }, [consentAccepted]);
   useEffect(() => {
     localStorage.setItem("umeed.backendUrl", JSON.stringify(backendUrl));
   }, [backendUrl]);
@@ -336,6 +345,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           email: me.user.email,
           role: me.user.role === "therapist" ? "therapist" : "parent",
         });
+        setConsentAccepted(Boolean(me.user.consent_accepted));
         if (me.user.accessibility) {
           setAccessibility(me.user.accessibility);
         }
@@ -381,6 +391,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         email: res.user.email,
         role: res.user.role === "therapist" ? "therapist" : "parent",
       });
+      setConsentAccepted(Boolean(res.user.consent_accepted));
       if (res.user.accessibility) setAccessibility(res.user.accessibility);
       if (res.children.length > 0) {
         const mapped = res.children.map(mapApiChild);
@@ -405,6 +416,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         email: res.user.email,
         role: res.user.role === "therapist" ? "therapist" : "parent",
       });
+      setConsentAccepted(false);
       setChildrenList([]);
       setOnboardingComplete(false);
     },
@@ -414,15 +426,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     setToken(null);
     setSession(null);
+    setConsentAccepted(false);
+    setOnboardingComplete(false);
     setChildrenList(CHILDREN);
     setActiveChildId(CHILDREN[0].id);
   }, []);
 
   const acceptConsent = useCallback(async () => {
+    setConsentAccepted(true);
     if (token) {
       await patchConsentApi(backendUrl, token, true).catch(() => {});
     }
   }, [backendUrl, token]);
+
+  const exportMyData = useCallback(async (): Promise<Record<string, unknown>> => {
+    if (token && backendHealth.status === "connected") {
+      return await exportUserDataApi(backendUrl, token);
+    }
+    return {
+      user: session,
+      children: childrenList,
+      stories: stories.filter((s) => !s.isSample),
+      vrSessions,
+      atecEntries,
+      messages,
+    };
+  }, [atecEntries, backendHealth.status, backendUrl, childrenList, messages, session, stories, token, vrSessions]);
+
+  const deleteMyAccount = useCallback(async () => {
+    if (token && backendHealth.status === "connected") {
+      await deleteUserAccountApi(backendUrl, token);
+    }
+    localStorage.clear();
+    setToken(null);
+    setSession(null);
+    setConsentAccepted(false);
+    setOnboardingComplete(false);
+    setChildrenList(CHILDREN);
+    setActiveChildId(CHILDREN[0].id);
+    setStories(SEED_STORIES);
+    setVrSessions([]);
+    setAtecEntries([]);
+    setMessages([]);
+  }, [backendHealth.status, backendUrl, token]);
 
   const addChild = useCallback(
     async (child: Omit<ChildProfile, "id"> & { preferredLanguage?: string }): Promise<ChildProfile> => {
@@ -649,7 +695,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loginWithBackend,
     registerWithBackend,
     logout,
+    consentAccepted,
     acceptConsent,
+    exportMyData,
+    deleteMyAccount,
     childrenList,
     addChild,
     activeChildId,

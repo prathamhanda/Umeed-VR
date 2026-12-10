@@ -221,3 +221,12 @@ export const createMessageApi = (
     token,
     body: JSON.stringify(payload),
   });
+
+export const exportUserDataApi = (backendUrl: string, token: string) =>
+  apiRequest<Record<string, unknown>>(backendUrl, "/api/auth/export", { token });
+
+export const deleteUserAccountApi = (backendUrl: string, token: string) =>
+  apiRequest<void>(backendUrl, "/api/auth/account", {
+    method: "DELETE",
+    token,
+  });

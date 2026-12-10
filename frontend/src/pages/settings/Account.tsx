@@ -1,5 +1,5 @@
-import { NavLink, useLocation } from "react-router-dom";
-import { User, CreditCard, Check } from "lucide-react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { User, CreditCard, Check, LogOut } from "lucide-react";
 import { Button, Card, Pill, SectionHeading } from "../../components/ui";
 import { useApp } from "../../lib/store";
 
@@ -29,7 +29,13 @@ export function SettingsTabs() {
 }
 
 export default function Account() {
-  const { session } = useApp();
+  const { session, logout } = useApp();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/");
+  }
 
   return (
     <div data-accent="coral">
@@ -56,17 +62,19 @@ export default function Account() {
           </div>
           <div className="rounded-xl bg-coral-50 p-4 mb-4">
             <div className="flex items-center justify-between mb-1">
-              <p className="font-semibold text-ink m-0">Free plan</p>
+              <p className="font-semibold text-ink m-0">Community & Capstone Edition</p>
               <Pill>Active</Pill>
             </div>
-            <p className="text-ink-soft text-sm m-0">3 stories / month · 1 VR scenario / week</p>
+            <p className="text-ink-soft text-sm m-0">All MVP features unlocked for families & educators</p>
           </div>
           <ul className="flex flex-col gap-2 mb-4 text-sm text-ink-soft">
-            <li className="flex items-center gap-2"><Check size={14} className="text-sage-600" /> Unlimited stories</li>
-            <li className="flex items-center gap-2"><Check size={14} className="text-sage-600" /> Full VR library</li>
-            <li className="flex items-center gap-2"><Check size={14} className="text-sage-600" /> Priority care team messaging</li>
+            <li className="flex items-center gap-2"><Check size={14} className="text-sage-600" /> Personalized AI social stories</li>
+            <li className="flex items-center gap-2"><Check size={14} className="text-sage-600" /> Full WebXR Classroom & Barbershop VR</li>
+            <li className="flex items-center gap-2"><Check size={14} className="text-sage-600" /> ATEC tracking & Care Team journal</li>
           </ul>
-          <Button className="w-full">Upgrade to Premium</Button>
+          <Button variant="secondary" className="w-full" onClick={handleLogout}>
+            <LogOut size={16} /> Sign out
+          </Button>
         </Card>
       </div>
     </div>

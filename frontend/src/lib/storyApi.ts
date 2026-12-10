@@ -141,6 +141,15 @@ function buildHeaders(backendUrl: string, hasJsonBody: boolean): HeadersInit {
     headers["Content-Type"] = "application/json";
   }
   try {
+    const rawToken = localStorage.getItem("umeed.token");
+    if (rawToken) {
+      const token = JSON.parse(rawToken) as string | null;
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+  } catch {
+    // ignore invalid localStorage token
+  }
+  try {
     const parsed = new URL(normalizeBackendUrl(backendUrl) || window.location.origin);
     if (parsed.hostname.includes("ngrok")) {
       headers["ngrok-skip-browser-warning"] = "true";

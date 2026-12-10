@@ -6,9 +6,18 @@ import { useApp } from "../../lib/store";
 import { ATEC_HISTORY, CHILDREN, MILESTONES } from "../../mock/data";
 
 export default function Dashboard() {
-  const { activeChildId, childrenList, session, stories } = useApp();
+  const { activeChildId, atecEntries, childrenList, session, stories } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
-  const atec = ATEC_HISTORY[child.id] ?? [];
+  const remoteAtec = atecEntries
+    .filter((a) => a.childId === child.id)
+    .map((a) => ({
+      speech: a.speechScore,
+      sociability: a.sociabilityScore,
+      sensory: a.sensoryScore,
+      behavior: a.healthScore,
+    }))
+    .reverse();
+  const atec = remoteAtec.length > 0 ? remoteAtec : (ATEC_HISTORY[child.id] ?? []);
   const latest = atec[atec.length - 1];
   const overallTrend = atec.map((a) => a.speech + a.sociability + a.sensory + a.behavior);
   const recentStory = stories.find((s) => s.childId === child.id);

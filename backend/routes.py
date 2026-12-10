@@ -6,8 +6,9 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from auth import get_current_user
 from db import get_db
-from schemas import Job, VideoJob
+from schemas import Job, User, VideoJob
 from models import (
     SwapRequest,
     ChainJobRequest,
@@ -91,7 +92,7 @@ async def list_assets():
 
 
 @router.post("/uploads", status_code=201)
-async def upload_photo(req: UploadImageRequest):
+async def upload_photo(req: UploadImageRequest, user: User = Depends(get_current_user)):
     """Upload a child's photo as base64 JSON for face-swap story personalization."""
     ext = os.path.splitext(req.filename.strip())[1].lower()
     if ext not in _IMAGE_EXTS:
@@ -132,16 +133,28 @@ async def upload_photo(req: UploadImageRequest):
 
 
 @router.get("/jobs")
-async def list_jobs(limit: int = Query(30, ge=1, le=100), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Job).order_by(Job.created_at.desc()).limit(limit))
+async def list_jobs(
+    limit: int = Query(30, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Job).where(Job.user_id == user.id).order_by(Job.created_at.desc()).limit(limit)
+    )
     jobs = result.scalars().all()
     return [_serialize_swap_job(job) for job in jobs]
 
 
 @router.post("/jobs", status_code=202)
-async def create_job(req: SwapRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def create_job(
+    req: SwapRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     job_settings = {"output_video": req.output_video} if req.output_video else {}
     new_job = Job(
+        user_id=user.id,
         source_image=req.source_image,
         target_video=req.target_video,
         settings=job_settings,
@@ -166,7 +179,12 @@ async def create_job(req: SwapRequest, request: Request, db: AsyncSession = Depe
 
 
 @router.post("/jobs/chain", status_code=202)
-async def create_chained_job(req: ChainJobRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def create_chained_job(
+    req: ChainJobRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """Generate a Stage 1 template video and automatically personalize it with FaceFusion."""
     job_settings = {
         "prompt": req.prompt,
@@ -177,6 +195,7 @@ async def create_chained_job(req: ChainJobRequest, request: Request, db: AsyncSe
         "output_video": req.output_video,
     }
     new_job = Job(
+        user_id=user.id,
         source_image=req.source_image,
         target_video="pending-stage-1",
         settings=job_settings,
@@ -203,10 +222,11 @@ async def get_job_status(
     job_id: str,
     request: Request,
     wait: bool = Query(False),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     job = await db.get(Job, job_id)
-    if not job:
+    if not job or (job.user_id and job.user_id != user.id):
         raise HTTPException(status_code=404, detail="Job not found")
 
     if wait and job.status in ["pending", "processing"]:
@@ -230,8 +250,14 @@ async def get_job_status(
 
 
 @router.get("/videos", response_model=list[VideoJobResponse])
-async def list_video_jobs(limit: int = Query(30, ge=1, le=100), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(VideoJob).order_by(VideoJob.created_at.desc()).limit(limit))
+async def list_video_jobs(
+    limit: int = Query(30, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(VideoJob).where(VideoJob.user_id == user.id).order_by(VideoJob.created_at.desc()).limit(limit)
+    )
     jobs = result.scalars().all()
     return [_serialize_video_job(job) for job in jobs]
 
@@ -240,12 +266,14 @@ async def list_video_jobs(limit: int = Query(30, ge=1, le=100), db: AsyncSession
 async def create_video_job(
     req: VideoGenerateRequest,
     request: Request,
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     settings = req.model_dump(exclude_none=True)
     settings.pop("model", None)
 
     new_job = VideoJob(
+        user_id=user.id,
         model=req.model,
         prompt=req.prompt,
         settings=settings,

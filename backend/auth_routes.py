@@ -6,7 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth import create_access_token, get_current_user, hash_password, verify_password
 from db import get_db
-from schemas import ChildProfile, User
+from schemas import (
+    AtecAssessment,
+    CareMessage,
+    ChildProfile,
+    StoryRecord,
+    User,
+    VrSession,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -155,3 +162,33 @@ async def update_accessibility(
     await db.commit()
     await db.refresh(user)
     return {"user": _serialize_user(user)}
+
+
+@router.get("/export")
+async def export_user_data(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    children = (await db.execute(select(ChildProfile).where(ChildProfile.user_id == user.id))).scalars().all()
+    stories = (await db.execute(select(StoryRecord).where(StoryRecord.user_id == user.id))).scalars().all()
+    vr_sessions = (await db.execute(select(VrSession).where(VrSession.user_id == user.id))).scalars().all()
+    atec = (await db.execute(select(AtecAssessment).where(AtecAssessment.user_id == user.id))).scalars().all()
+    messages = (await db.execute(select(CareMessage).where(CareMessage.user_id == user.id))).scalars().all()
+
+    return {
+        "user": _serialize_user(user),
+        "children": [_serialize_child(c) for c in children],
+        "stories": [{"id": s.id, "title": s.title, "status": s.status, "createdAt": str(s.created_at)} for s in stories],
+        "vrSessions": [{"id": v.id, "scenarioId": v.scenario_id, "title": v.title, "comfortRating": v.comfort_rating, "createdAt": str(v.created_at)} for v in vr_sessions],
+        "atecAssessments": [{"id": a.id, "totalScore": a.total_score, "createdAt": str(a.created_at)} for a in atec],
+        "messages": [{"id": m.id, "senderName": m.sender_name, "body": m.body, "createdAt": str(m.created_at)} for m in messages],
+    }
+
+
+@router.delete("/account", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user_account(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await db.delete(user)
+    await db.commit()

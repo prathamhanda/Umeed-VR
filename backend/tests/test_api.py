@@ -10,9 +10,9 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-# Use isolated test SQLite DB
+# Use isolated test SQLite DB so tests never collide with a running local server
 TEST_DB = BACKEND_DIR / "test_umeed.db"
-os.environ.pop("DATABASE_URL", None)
+os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{TEST_DB.as_posix()}"
 
 from db import init_db, engine  # noqa: E402
 from main import app  # noqa: E402
@@ -24,9 +24,8 @@ async def setup_test_db():
     yield
     if engine is not None:
         await engine.dispose()
-    local_db = BACKEND_DIR / "umeed_local.db"
-    if local_db.exists():
-        local_db.unlink()
+    if TEST_DB.exists():
+        TEST_DB.unlink()
 
 
 @pytest.mark.anyio
@@ -48,6 +47,15 @@ async def test_health_and_tts_languages():
 async def test_full_auth_and_domain_crud_flow():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 0. Protected routes reject unauthenticated requests
+        unauth_children = await client.get("/api/children")
+        assert unauth_children.status_code == 401
+        unauth_upload = await client.post(
+            "/uploads",
+            json={"filename": "unauth.png", "data_base64": "AAAA"},
+        )
+        assert unauth_upload.status_code == 401
+
         # 1. Register
         reg = await client.post(
             "/api/auth/register",
@@ -160,13 +168,26 @@ async def test_full_auth_and_domain_crud_flow():
         )
         assert msg_res.status_code == 201
 
-        # 7. Upload child photo
+        # 7. Upload child photo (authenticated)
         png_1x1 = base64.b64encode(
             b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4"
         ).decode("ascii")
         up_res = await client.post(
             "/uploads",
+            headers=headers,
             json={"filename": "child_test.png", "data_base64": png_1x1},
         )
         assert up_res.status_code == 201
         assert up_res.json()["path"].startswith("uploads/")
+
+        # 8. Export user data & delete account
+        exp_res = await client.get("/api/auth/export", headers=headers)
+        assert exp_res.status_code == 200
+        exp_data = exp_res.json()
+        assert len(exp_data["children"]) == 1
+        assert len(exp_data["atecAssessments"]) == 1
+
+        del_res = await client.delete("/api/auth/account", headers=headers)
+        assert del_res.status_code == 204
+        me_after = await client.get("/api/auth/me", headers=headers)
+        assert me_after.status_code == 401

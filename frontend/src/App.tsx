@@ -33,10 +33,31 @@ import Account from "./pages/settings/Account";
 import Accessibility from "./pages/settings/Accessibility";
 import Privacy from "./pages/settings/Privacy";
 
+function RequireSession({ children }: { children: React.ReactNode }) {
+  const { session, token, backendHealth } = useApp();
+  const needsBackendToken = backendHealth.status === "connected" && !token;
+  if (!session || needsBackendToken) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { session } = useApp();
-  if (!session) return <Navigate to="/login" replace />;
+  const { session, token, backendHealth, childrenList, consentAccepted } = useApp();
+  const needsBackendToken = backendHealth.status === "connected" && !token;
+  if (!session || needsBackendToken) return <Navigate to="/login" replace />;
+  if (childrenList.length === 0) return <Navigate to="/onboarding/child" replace />;
+  if (backendHealth.status === "connected" && !consentAccepted) {
+    return <Navigate to="/onboarding/consent" replace />;
+  }
   return <AppShell>{children}</AppShell>;
+}
+
+function RedirectIfAuth({ children }: { children: React.ReactNode }) {
+  const { session, token, backendHealth, childrenList } = useApp();
+  const isAuthed = Boolean(session) && (backendHealth.status !== "connected" || Boolean(token));
+  if (isAuthed) {
+    return <Navigate to={childrenList.length > 0 ? "/dashboard" : "/onboarding/child"} replace />;
+  }
+  return <>{children}</>;
 }
 
 export default function App() {
@@ -44,10 +65,10 @@ export default function App() {
     <Routes>
       {/* Auth & onboarding - no shell */}
       <Route path="/" element={<Landing />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/onboarding/child" element={<ChildProfileWizard />} />
-      <Route path="/onboarding/consent" element={<Consent />} />
-      <Route path="/onboarding/tour" element={<Tour />} />
+      <Route path="/login" element={<RedirectIfAuth><Login /></RedirectIfAuth>} />
+      <Route path="/onboarding/child" element={<RequireSession><ChildProfileWizard /></RequireSession>} />
+      <Route path="/onboarding/consent" element={<RequireSession><Consent /></RequireSession>} />
+      <Route path="/onboarding/tour" element={<RequireSession><Tour /></RequireSession>} />
 
       {/* Dashboard */}
       <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />

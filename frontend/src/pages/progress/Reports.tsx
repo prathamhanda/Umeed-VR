@@ -13,12 +13,45 @@ const SECTIONS = [
 ];
 
 export default function Reports() {
-  const { activeChildId, childrenList } = useApp();
+  const { activeChildId, atecEntries, childrenList, messages, stories, vrSessions } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const [selected, setSelected] = useState<string[]>(SECTIONS.map((s) => s.key));
   const [generated, setGenerated] = useState(false);
-  const history = ATEC_HISTORY[child.id] ?? [];
+  const remoteAtec = atecEntries.filter((a) => a.childId === child.id);
+  const history = remoteAtec.length > 0
+    ? remoteAtec.map((a) => ({
+        date: a.createdAt,
+        speech: a.speechScore,
+        sociability: a.sociabilityScore,
+        sensory: a.sensoryScore,
+        behavior: a.healthScore,
+      }))
+    : (ATEC_HISTORY[child.id] ?? []);
   const milestoneCount = MILESTONES.filter((m) => m.childId === activeChildId).length;
+
+  function handleExportJson() {
+    const payload = {
+      child,
+      generatedAt: new Date().toISOString(),
+      atecHistory: selected.includes("atec") ? history : undefined,
+      stories: selected.includes("stories") ? stories.filter((s) => s.childId === child.id) : undefined,
+      vrSessions: selected.includes("vr") ? vrSessions.filter((v) => v.childId === child.id) : undefined,
+      notes: selected.includes("notes") ? messages.filter((m) => m.childId === child.id) : undefined,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `umeed-${child.name.toLowerCase()}-report.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setGenerated(true);
+  }
+
+  function handlePrintPdf() {
+    setGenerated(true);
+    window.print();
+  }
 
   function toggle(key: string) {
     setSelected((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]));
@@ -52,9 +85,14 @@ export default function Reports() {
               </button>
             ))}
           </div>
-          <Button className="mt-5 w-full" onClick={() => setGenerated(true)} disabled={selected.length === 0}>
-            <FileDown size={18} /> Generate PDF
-          </Button>
+          <div className="flex flex-col gap-2 mt-5">
+            <Button className="w-full" onClick={handlePrintPdf} disabled={selected.length === 0}>
+              <FileDown size={18} /> Print / Save as PDF
+            </Button>
+            <Button variant="secondary" className="w-full" onClick={handleExportJson} disabled={selected.length === 0}>
+              Download JSON Summary
+            </Button>
+          </div>
         </Card>
 
         <Card className="bg-paper">

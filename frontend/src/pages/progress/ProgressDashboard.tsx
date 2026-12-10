@@ -12,9 +12,18 @@ const DOMAINS: { key: "speech" | "sociability" | "sensory" | "behavior"; label: 
 ];
 
 export default function ProgressDashboard() {
-  const { activeChildId, childrenList } = useApp();
+  const { activeChildId, atecEntries, childrenList } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
-  const history = ATEC_HISTORY[child.id] ?? [];
+  const remoteAtec = atecEntries
+    .filter((a) => a.childId === child.id)
+    .map((a) => ({
+      speech: a.speechScore,
+      sociability: a.sociabilityScore,
+      sensory: a.sensoryScore,
+      behavior: a.healthScore,
+    }))
+    .reverse();
+  const history = remoteAtec.length > 0 ? remoteAtec : (ATEC_HISTORY[child.id] ?? []);
   const latest = history[history.length - 1];
   const first = history[0];
 
