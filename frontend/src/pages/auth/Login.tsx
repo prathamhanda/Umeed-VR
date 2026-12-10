@@ -10,7 +10,7 @@ export default function Login() {
   const [mode, setMode] = useState<"login" | "signup">("signup");
   const [role, setRole] = useState<Role>("parent");
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("amittal4_be22@thapar.edu");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +103,7 @@ export default function Login() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
                 className="min-h-[44px] rounded-xl border border-border px-4 focus:border-coral-500 outline-none"
                 required
               />

@@ -7,9 +7,43 @@ import { CHILDREN, MILESTONES } from "../../mock/data";
 const ICONS = { star: Star, leaf: Leaf, sun: Sun, heart: Heart } as const;
 
 export default function Milestones() {
-  const { activeChildId, childrenList } = useApp();
+  const { activeChildId, atecEntries, childrenList, stories, vrSessions } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
-  const milestones = MILESTONES.filter((m) => m.childId === activeChildId);
+  const staticMilestones = MILESTONES.filter((m) => m.childId === activeChildId);
+
+  const earnedMilestones = [...staticMilestones];
+  const childVr = vrSessions.filter((v) => v.childId === child.id);
+  const childAtec = atecEntries.filter((a) => a.childId === child.id);
+  const childStories = stories.filter((s) => s.childId === child.id && !s.isSample && s.status === "completed");
+
+  if (childVr.length > 0) {
+    earnedMilestones.push({
+      id: `dyn-vr-${child.id}`,
+      childId: child.id,
+      title: `Completed ${childVr.length} calm VR session${childVr.length > 1 ? "s" : ""}`,
+      icon: "sun",
+      earnedAt: childVr[0].createdAt.slice(0, 10),
+    });
+  }
+  if (childAtec.length > 0) {
+    earnedMilestones.push({
+      id: `dyn-atec-${child.id}`,
+      childId: child.id,
+      title: `Completed ${childAtec.length} ATEC check-in${childAtec.length > 1 ? "s" : ""}`,
+      icon: "star",
+      earnedAt: childAtec[0].createdAt.slice(0, 10),
+    });
+  }
+  if (childStories.length > 0) {
+    earnedMilestones.push({
+      id: `dyn-story-${child.id}`,
+      childId: child.id,
+      title: `Generated ${childStories.length} personalized social stor${childStories.length > 1 ? "ies" : "y"}`,
+      icon: "heart",
+      earnedAt: childStories[0].createdAt,
+    });
+  }
+  const milestones = earnedMilestones;
 
   return (
     <div data-accent="yellow">

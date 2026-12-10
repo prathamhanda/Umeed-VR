@@ -35,7 +35,8 @@ export default function VideoPlayer() {
   } = useApp();
 
   const decodedId = id ? decodeURIComponent(id) : undefined;
-  const story = stories.find((s) => s.id === decodedId) ?? stories[0];
+  const matchedStory = decodedId ? stories.find((s) => s.id === decodedId) : stories[0];
+  const story = matchedStory ?? stories[0];
 
   const [samplePlaying, setSamplePlaying] = useState(false);
   const [useRemoteFallback, setUseRemoteFallback] = useState(false);
@@ -71,6 +72,23 @@ export default function VideoPlayer() {
     setNote("");
     setSavedBanner(true);
     window.setTimeout(() => setSavedBanner(false), 3000);
+  }
+
+  if (decodedId && !matchedStory) {
+    return (
+      <div data-accent="sage" className="px-4 py-10 max-w-xl mx-auto text-center">
+        <Card>
+          <AlertCircle size={32} className="mx-auto mb-2 text-coral-600" />
+          <h1 className="text-xl font-semibold text-ink m-0 mb-2">Story not found</h1>
+          <p className="text-ink-soft text-sm mb-5">
+            This story may have been deleted or belongs to a different profile.
+          </p>
+          <Link to="/stories/library">
+            <Button>Back to Story Library</Button>
+          </Link>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -112,6 +130,28 @@ export default function VideoPlayer() {
                 Retry playback
               </Button>
             </div>
+          ) : !story.isSample && story.status === "failed" ? (
+            <div className="text-center px-6 py-8 text-white/90 max-w-md">
+              <AlertCircle size={32} className="mx-auto mb-2 text-coral-300" />
+              <p className="font-semibold m-0 mb-1">Video generation failed</p>
+              <p className="text-xs text-white/75 m-0 mb-4">
+                {story.errorMessage || "This story did not finish generating a playable video."}
+              </p>
+              <Link to="/stories/create">
+                <Button variant="secondary">Try another story</Button>
+              </Link>
+            </div>
+          ) : !story.isSample && !activeVideoUrl ? (
+            <div className="text-center px-6 py-8 text-white/90 max-w-md">
+              <Film size={32} className="mx-auto mb-2 text-sage-300" />
+              <p className="font-semibold m-0 mb-1">Story is still processing</p>
+              <p className="text-xs text-white/75 m-0 mb-4">
+                Check generation progress to play this video once ready.
+              </p>
+              <Link to={`/stories/generate/${encodeURIComponent(story.id)}`}>
+                <Button variant="secondary">View progress</Button>
+              </Link>
+            </div>
           ) : (
             <>
               <button
@@ -122,7 +162,29 @@ export default function VideoPlayer() {
               >
                 {samplePlaying ? (
                   <Pause size={28} className="text-ink" />
-                ) : (
+                ) : !story.isSample && story.status === "failed" ? (
+            <div className="text-center px-6 py-8 text-white/90 max-w-md">
+              <AlertCircle size={32} className="mx-auto mb-2 text-coral-300" />
+              <p className="font-semibold m-0 mb-1">Video generation failed</p>
+              <p className="text-xs text-white/75 m-0 mb-4">
+                {story.errorMessage || "This story did not finish generating a playable video."}
+              </p>
+              <Link to="/stories/create">
+                <Button variant="secondary">Try another story</Button>
+              </Link>
+            </div>
+          ) : !story.isSample && !activeVideoUrl ? (
+            <div className="text-center px-6 py-8 text-white/90 max-w-md">
+              <Film size={32} className="mx-auto mb-2 text-sage-300" />
+              <p className="font-semibold m-0 mb-1">Story is still processing</p>
+              <p className="text-xs text-white/75 m-0 mb-4">
+                Check generation progress to play this video once ready.
+              </p>
+              <Link to={`/stories/generate/${encodeURIComponent(story.id)}`}>
+                <Button variant="secondary">View progress</Button>
+              </Link>
+            </div>
+          ) : (
                   <Play size={28} className="text-ink ml-1" />
                 )}
               </button>

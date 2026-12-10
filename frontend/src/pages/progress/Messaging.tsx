@@ -5,7 +5,7 @@ import { useApp } from "../../lib/store";
 import { CARE_TEAM, CHILDREN, JOURNAL } from "../../mock/data";
 
 export default function Messaging() {
-  const { activeChildId, addMessage, childrenList, messages } = useApp();
+  const { activeChildId, addMessage, childrenList, messages, token } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const remoteEntries = messages
     .filter((m) => m.childId === activeChildId)
@@ -17,7 +17,7 @@ export default function Messaging() {
       date: m.createdAt.slice(0, 10),
       message: m.body,
     }));
-  const entries = remoteEntries.length > 0 ? remoteEntries : JOURNAL.filter((j) => j.childId === activeChildId);
+  const entries = token ? remoteEntries : (remoteEntries.length > 0 ? remoteEntries : JOURNAL.filter((j) => j.childId === activeChildId));
   const [draft, setDraft] = useState("");
 
   async function send() {
@@ -32,9 +32,17 @@ export default function Messaging() {
 
       <Card className="mb-4 bg-cream-100 border-none">
         <p className="text-sm text-ink-soft m-0">
-          Care team: {CARE_TEAM.map((t) => `${t.name} (${t.specialty})`).join(", ")}
+          {token
+            ? `Shared journal for ${child.name} — entries are saved securely to your account.`
+            : `Care team: ${CARE_TEAM.map((t) => `${t.name} (${t.specialty})`).join(", ")}`}
         </p>
       </Card>
+
+      {entries.length === 0 && (
+        <Card className="mb-4 text-center py-6">
+          <p className="text-ink-soft text-sm m-0">No journal notes yet for {child.name}. Add the first update below.</p>
+        </Card>
+      )}
 
       <div className="flex flex-col gap-3 mb-6">
         {entries.map((e) => (

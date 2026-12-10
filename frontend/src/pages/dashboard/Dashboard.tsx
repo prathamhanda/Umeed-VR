@@ -6,7 +6,7 @@ import { useApp } from "../../lib/store";
 import { ATEC_HISTORY, CHILDREN, MILESTONES } from "../../mock/data";
 
 export default function Dashboard() {
-  const { activeChildId, atecEntries, childrenList, session, stories } = useApp();
+  const { activeChildId, atecEntries, childrenList, session, stories, vrSessions } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const remoteAtec = atecEntries
     .filter((a) => a.childId === child.id)
@@ -20,8 +20,17 @@ export default function Dashboard() {
   const atec = remoteAtec.length > 0 ? remoteAtec : (ATEC_HISTORY[child.id] ?? []);
   const latest = atec[atec.length - 1];
   const overallTrend = atec.map((a) => a.speech + a.sociability + a.sensory + a.behavior);
-  const recentStory = stories.find((s) => s.childId === child.id);
-  const recentMilestone = [...MILESTONES].reverse().find((m) => m.childId === child.id);
+  const recentStory = stories.find((s) => s.childId === child.id && s.status === "completed");
+  const childVrCount = vrSessions.filter((v) => v.childId === child.id).length;
+  const recentMilestone =
+    [...MILESTONES].reverse().find((m) => m.childId === child.id)?.title ??
+    (childVrCount > 0
+      ? "Completed a calm VR session"
+      : remoteAtec.length > 0
+        ? "Completed an ATEC check-in"
+        : recentStory
+          ? "Ready with first social story"
+          : undefined);
 
   return (
     <div data-accent="coral">
@@ -50,15 +59,23 @@ export default function Dashboard() {
                 <p className="text-ink-faint text-sm m-0">total ATEC score · lower is better</p>
               </div>
             </div>
+          ) : atec.length === 1 ? (
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-3xl font-semibold text-ink m-0">{latest.speech + latest.sociability + latest.sensory + latest.behavior}</p>
+                <p className="text-ink-faint text-sm m-0">first check-in score · add 1 more for trend chart</p>
+              </div>
+              <Link to="/progress/atec"><Button variant="secondary">New check-in</Button></Link>
+            </div>
           ) : (
-            <p className="text-ink-soft">Not enough check-ins yet to show a trend.</p>
+            <p className="text-ink-soft">No check-ins yet — complete {child.name}'s first ATEC check-in.</p>
           )}
         </Card>
 
         <Card className="bg-yellow-50 border-yellow-100">
           <Star size={22} className="text-yellow-600 mb-2" />
           <h2 className="text-base font-semibold text-ink m-0 mb-1">Latest milestone</h2>
-          <p className="text-ink-soft text-sm m-0 mb-3">{recentMilestone?.title ?? "No milestones yet"}</p>
+          <p className="text-ink-soft text-sm m-0 mb-3">{recentMilestone ?? "No milestones yet"}</p>
           <Link to="/progress/milestones" className="text-sm font-semibold text-yellow-700">View all →</Link>
         </Card>
       </div>
@@ -97,7 +114,11 @@ export default function Dashboard() {
         <div className="flex-1">
           <h2 className="text-base font-semibold text-ink m-0 mb-1">Suggested next activity</h2>
           <p className="text-ink-soft text-sm m-0">
-            Based on {child.name}'s recent check-ins, try the <Pill>Playground Turn-Taking</Pill> story next.
+            {atec.length > 0 ? (
+              <>Based on {child.name}'s recent check-ins, try the <Pill>Playground Turn-Taking</Pill> story next.</>
+            ) : (
+              <>Start {child.name}'s journey with a calm <Pill>Playground Turn-Taking</Pill> story or WebXR session.</>
+            )}
           </p>
         </div>
         <Link to="/stories/create"><Button variant="outline">Try it</Button></Link>

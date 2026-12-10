@@ -1,6 +1,9 @@
-export const DEFAULT_BACKEND_URL = ((import.meta.env.VITE_BACKEND_URL as string | undefined) ?? "")
+const RAW_ENV_BACKEND_URL = ((import.meta.env.VITE_BACKEND_URL as string | undefined) ?? "")
   .trim()
   .replace(/\/+$/, "");
+
+export const DEFAULT_BACKEND_URL =
+  RAW_ENV_BACKEND_URL || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
 
 export const BYTEDANCE_T2V_MODEL = "bytedance/v1-lite-text-to-video" as const;
 export const BYTEDANCE_I2V_MODEL = "bytedance/v1-lite-image-to-video" as const;

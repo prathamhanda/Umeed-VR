@@ -6,4 +6,6 @@ outputs
 __pycache__
 .venv
 tts_cache
+uploads
+*.db
 .DS_Store

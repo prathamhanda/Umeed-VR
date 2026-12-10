@@ -27,7 +27,11 @@ export default function Reports() {
         behavior: a.healthScore,
       }))
     : (ATEC_HISTORY[child.id] ?? []);
-  const milestoneCount = MILESTONES.filter((m) => m.childId === activeChildId).length;
+  const dynamicMilestones =
+    (vrSessions.some((v) => v.childId === child.id) ? 1 : 0) +
+    (atecEntries.some((a) => a.childId === child.id) ? 1 : 0) +
+    (stories.some((s) => s.childId === child.id && !s.isSample && s.status === "completed") ? 1 : 0);
+  const milestoneCount = MILESTONES.filter((m) => m.childId === child.id).length + dynamicMilestones;
 
   function handleExportJson() {
     const payload = {
@@ -112,7 +116,7 @@ export default function Reports() {
           </div>
           {generated && (
             <p className="text-sage-600 font-medium text-sm mt-4">
-              Report generated ✓ (demo build - download disabled in this preview)
+              Report exported ✓ Ready for your clinician or educator.
             </p>
           )}
         </Card>

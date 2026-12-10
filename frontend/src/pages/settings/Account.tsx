@@ -1,4 +1,4 @@
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { User, CreditCard, Check, LogOut } from "lucide-react";
 import { Button, Card, Pill, SectionHeading } from "../../components/ui";
 import { useApp } from "../../lib/store";
@@ -30,11 +30,10 @@ export function SettingsTabs() {
 
 export default function Account() {
   const { session, logout } = useApp();
-  const navigate = useNavigate();
 
   function handleLogout() {
     logout();
-    navigate("/");
+    window.location.replace("/");
   }
 
   return (

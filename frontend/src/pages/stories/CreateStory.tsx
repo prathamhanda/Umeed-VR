@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -25,8 +25,10 @@ import {
   BYTEDANCE_T2V_MODEL,
   createFaceSwapJob,
   createVideoStoryJob,
+  listBackendAssets,
   resolveMediaUrl,
   uploadChildPhoto,
+  type BackendAssetsResponse,
   type VideoAspectRatio,
   type VideoGeneratePayload,
   type VideoModel,
@@ -44,8 +46,6 @@ type GeneratorMode = "video" | "swap";
 const ASPECT_RATIOS: VideoAspectRatio[] = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 const RESOLUTIONS: VideoResolution[] = ["480p", "720p", "1080p"];
 const DURATIONS: (5 | 10)[] = [5, 10];
-
-const AVAILABLE_SWAP_IMAGES = ["data/image.png", "data/bc.png"] as const;
 
 function buildSocialStoryPrompt(
   template: StoryTemplate,
@@ -110,14 +110,32 @@ export default function CreateStory() {
       return { ...prev, [child.id]: typeof next === "function" ? next(current) : next };
     });
   };
-  const [sourceImage, setSourceImage] = useState<string>(AVAILABLE_SWAP_IMAGES[0]);
+  const [sourceImage, setSourceImage] = useState<string>("");
   const [selectedPresetId, setSelectedPresetId] = useState<FaceSwapPreset["id"]>(initialPreset.id);
   const [swapTitle, setSwapTitle] = useState<string>(`${child.name}'s ${initialPreset.title}`);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
   const [uploadedImages, setUploadedImages] = useState<string[]>([]);
+  const [backendAssets, setBackendAssets] = useState<BackendAssetsResponse | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState<boolean>(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (backendHealth.status !== "connected") return;
+    const controller = new AbortController();
+    listBackendAssets(backendUrl, controller.signal)
+      .then((assets) => {
+        if (!controller.signal.aborted && assets) {
+          setBackendAssets(assets);
+          const firstServerImg = assets.uploads?.[0] ?? assets.images?.[0];
+          if (firstServerImg) {
+            setSourceImage((prev) => prev || firstServerImg);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [backendHealth.status, backendUrl]);
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,10 +143,13 @@ export default function CreateStory() {
   const selectedPreset =
     FACE_SWAP_PRESETS.find((p) => p.id === selectedPresetId) ?? FACE_SWAP_PRESETS[0];
 
-  const availableImages = useMemo(
-    () => Array.from(new Set<string>([...uploadedImages, ...AVAILABLE_SWAP_IMAGES])),
-    [uploadedImages]
-  );
+  const availableImages = useMemo(() => {
+    const serverImages = [
+      ...(backendAssets?.uploads ?? []),
+      ...(backendAssets?.images ?? []),
+    ];
+    return Array.from(new Set<string>([...uploadedImages, ...serverImages]));
+  }, [backendAssets, uploadedImages]);
 
   function selectSwapPreset(preset: FaceSwapPreset) {
     setSelectedPresetId(preset.id);
@@ -785,40 +806,46 @@ export default function CreateStory() {
 
               <div>
                 <p className="text-xs font-semibold text-ink-soft m-0 mb-2">Available photos</p>
-                <div className="flex flex-wrap gap-2">
-                  {availableImages.map((imgPath) => {
-                    const thumbUrl = resolveMediaUrl(backendUrl, `/${imgPath.replace(/^\/+/, "")}`);
-                    const label = imgPath.split("/").pop() ?? imgPath;
-                    const active = sourceImage === imgPath;
-                    return (
-                      <button
-                        key={imgPath}
-                        type="button"
-                        onClick={() => {
-                          setSourceImage(imgPath);
-                          setLocalPhotoPreview(null);
-                        }}
-                        className={`min-h-[42px] pl-1.5 pr-3.5 py-1 rounded-pill text-xs font-medium border-2 transition-colors inline-flex items-center gap-2 ${
-                          active
-                            ? "border-coral-500 bg-coral-50 text-coral-700"
-                            : "border-border text-ink-soft hover:bg-cream-100"
-                        }`}
-                      >
-                        {thumbUrl ? (
-                          <img
-                            src={thumbUrl}
-                            alt={label}
-                            onError={(ev) => {
-                              ev.currentTarget.style.display = "none";
-                            }}
-                            className="w-7 h-7 rounded-full object-cover bg-cream-200 shrink-0"
-                          />
-                        ) : null}
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                {availableImages.length === 0 ? (
+                  <p className="text-xs text-ink-faint m-0">
+                    No photos uploaded yet — click <strong>Upload a photo</strong> above to add {child.name}'s photo.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {availableImages.map((imgPath) => {
+                      const thumbUrl = resolveMediaUrl(backendUrl, `/${imgPath.replace(/^\/+/, "")}`);
+                      const label = imgPath.split("/").pop() ?? imgPath;
+                      const active = sourceImage === imgPath;
+                      return (
+                        <button
+                          key={imgPath}
+                          type="button"
+                          onClick={() => {
+                            setSourceImage(imgPath);
+                            setLocalPhotoPreview(null);
+                          }}
+                          className={`min-h-[42px] pl-1.5 pr-3.5 py-1 rounded-pill text-xs font-medium border-2 transition-colors inline-flex items-center gap-2 ${
+                            active
+                              ? "border-coral-500 bg-coral-50 text-coral-700"
+                              : "border-border text-ink-soft hover:bg-cream-100"
+                          }`}
+                        >
+                          {thumbUrl ? (
+                            <img
+                              src={thumbUrl}
+                              alt={label}
+                              onError={(ev) => {
+                                ev.currentTarget.style.display = "none";
+                              }}
+                              className="w-7 h-7 rounded-full object-cover bg-cream-200 shrink-0"
+                            />
+                          ) : null}
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -857,16 +884,24 @@ export default function CreateStory() {
                         : "border-border hover:border-coral-300"
                     }`}
                   >
-                    <div className="rounded-xl overflow-hidden bg-ink aspect-video relative">
-                      <video
-                        src={previewUrl}
-                        controls
-                        muted
-                        playsInline
-                        preload="metadata"
-                        onClick={() => selectSwapPreset(preset)}
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="rounded-xl overflow-hidden bg-ink aspect-video relative flex items-center justify-center">
+                      {backendAssets?.videos?.includes(preset.targetVideo) ? (
+                        <video
+                          src={previewUrl}
+                          controls
+                          muted
+                          playsInline
+                          preload="metadata"
+                          onClick={() => selectSwapPreset(preset)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center text-white/80 px-4 text-center">
+                          <Film size={28} className="mb-1.5 text-coral-300" />
+                          <span className="text-xs font-medium">{preset.title} Template</span>
+                          <span className="text-[11px] text-white/60 mt-0.5">{preset.targetVideo}</span>
+                        </div>
+                      )}
                       <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-pill bg-black/65 text-white text-[11px] font-mono px-2.5 py-0.5">
                         {preset.filename}
                       </span>

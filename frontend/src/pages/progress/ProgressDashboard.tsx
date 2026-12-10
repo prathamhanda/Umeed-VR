@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ClipboardList, MessageCircle, Download, Award } from "lucide-react";
 import { Button, Card, MiniTrend, SectionHeading } from "../../components/ui";
 import { useApp } from "../../lib/store";
@@ -12,6 +12,7 @@ const DOMAINS: { key: "speech" | "sociability" | "sensory" | "behavior"; label: 
 ];
 
 export default function ProgressDashboard() {
+  const navigate = useNavigate();
   const { activeChildId, atecEntries, childrenList } = useApp();
   const child = childrenList.find((c) => c.id === activeChildId) ?? childrenList[0] ?? CHILDREN[0];
   const remoteAtec = atecEntries
@@ -31,13 +32,34 @@ export default function ProgressDashboard() {
     <div data-accent="sage">
       <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
         <SectionHeading title={`${child.name}'s progress`} subtitle="Domain-wise trends from ATEC check-ins over time." />
-        <Link to="/progress/atec"><Button><ClipboardList size={18} /> New check-in</Button></Link>
+        <Button onClick={() => navigate("/progress/atec")}><ClipboardList size={18} /> New check-in</Button>
       </div>
 
-      {history.length < 2 ? (
-        <Card className="text-center py-10">
-          <p className="text-ink-soft mb-4">Not enough check-ins yet to chart a trend for {child.name}.</p>
-          <Link to="/progress/atec"><Button>Complete first check-in</Button></Link>
+      {history.length === 0 ? (
+        <Card className="text-center py-10 mb-6">
+          <p className="text-ink-soft mb-4">No check-ins recorded yet for {child.name}.</p>
+          <Button onClick={() => navigate("/progress/atec")}>Complete first check-in</Button>
+        </Card>
+      ) : history.length === 1 ? (
+        <Card className="mb-6">
+          <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+            <div>
+              <h3 className="font-semibold text-ink m-0">First check-in recorded</h3>
+              <p className="text-ink-faint text-xs m-0">Complete one more check-in to unlock trend charts</p>
+            </div>
+            <span className="text-2xl font-semibold text-sage-700">
+              {latest.speech + latest.sociability + latest.sensory + latest.behavior} pts
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+            {DOMAINS.map((d) => (
+              <div key={d.key} className="rounded-xl bg-cream-100 p-3">
+                <p className="text-xs text-ink-faint m-0">{d.label}</p>
+                <p className="text-lg font-semibold text-ink m-0">{latest[d.key]} pts</p>
+              </div>
+            ))}
+          </div>
+          <Button variant="secondary" onClick={() => navigate("/progress/atec")}>Record second check-in</Button>
         </Card>
       ) : (
         <div className="grid sm:grid-cols-2 gap-5 mb-6">
@@ -79,7 +101,7 @@ export default function ProgressDashboard() {
           <Card className="hover:shadow-md transition-shadow h-full">
             <Download size={22} className="text-sage-600 mb-2" />
             <h3 className="font-semibold text-ink m-0 mb-1">Reports</h3>
-            <p className="text-ink-faint text-sm m-0">Export a PDF summary</p>
+            <p className="text-ink-faint text-sm m-0">Export PDF or JSON summary</p>
           </Card>
         </Link>
       </div>

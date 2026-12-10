@@ -5,21 +5,25 @@ import { Button, Card, Screen, TrustBadge } from "../../components/ui";
 import { useApp } from "../../lib/store";
 
 const PIPELINE_STEPS = [
-  { icon: Lock, title: "Encrypted on upload", body: "Your child's photo is encrypted the moment it leaves this device - before it touches any network." },
-  { icon: Cpu, title: "Processed inside a TEE", body: "Generation runs inside a Trusted Execution Environment (TEE) - an isolated, sealed compute space. Not even Umeed engineers can view the raw image during processing." },
+  { icon: Lock, title: "Authenticated & scoped", body: "Your child's photos and records are scoped strictly to your JWT-authenticated account over encrypted transport." },
+  { icon: Cpu, title: "TEE roadmap (Nitro Enclaves)", body: "Hardware-isolated Trusted Execution Environment processing is our proposed confidential-compute architecture (currently in development)." },
   { icon: EyeOff, title: "Never used for training", body: "Your child's likeness is never used to train shared models and is never shown to, or shared with, anyone outside your care team." },
   { icon: Trash2, title: "Deletable anytime", body: "You can permanently delete any photo or generated video at any time from Settings - deletion is immediate and irreversible." },
 ];
 
 export default function Consent() {
   const navigate = useNavigate();
-  const { acceptConsent } = useApp();
-  const [agreed, setAgreed] = useState({ photo: false, storage: false, careTeam: false });
+  const { acceptConsent, consentAccepted } = useApp();
+  const [agreed, setAgreed] = useState({
+    photo: consentAccepted,
+    storage: consentAccepted,
+    careTeam: consentAccepted,
+  });
   const allAgreed = agreed.photo && agreed.storage && agreed.careTeam;
 
   async function handleContinue() {
     await acceptConsent();
-    navigate("/onboarding/tour");
+    navigate(consentAccepted ? "/settings/privacy" : "/onboarding/tour");
   }
 
   return (
@@ -67,9 +71,16 @@ export default function Consent() {
               label="I agree that assigned therapists on our care team may view progress and generated content for this child."
             />
           </div>
-          <Button size="lg" disabled={!allAgreed} onClick={() => void handleContinue()} className="mt-6 w-full">
-            I agree - continue
-          </Button>
+          <div className="flex flex-col gap-2 mt-6">
+            <Button size="lg" disabled={!allAgreed} onClick={() => void handleContinue()} className="w-full">
+              {consentAccepted ? "Save & return to Privacy Settings" : "I agree - continue"}
+            </Button>
+            {consentAccepted && (
+              <Button variant="secondary" size="md" onClick={() => navigate("/settings/privacy")} className="w-full">
+                Back to Privacy & Security
+              </Button>
+            )}
+          </div>
           <p className="text-ink-faint text-xs text-center mt-3">
             You can review or withdraw consent anytime in Settings → Privacy & Security.
           </p>

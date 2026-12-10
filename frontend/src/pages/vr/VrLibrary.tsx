@@ -1,11 +1,15 @@
 import { Link } from "react-router-dom";
-import { Glasses, Clock } from "lucide-react";
-import { Button, Card, SectionHeading } from "../../components/ui";
+import { Glasses, Clock, CheckCircle2 } from "lucide-react";
+import { Button, Card, Pill, SectionHeading } from "../../components/ui";
 import { ACCENT_BG_50, ACCENT_TEXT_600 } from "../../lib/accent";
 import { SCENARIO_ICON } from "../../lib/icons";
+import { useApp } from "../../lib/store";
 import { VR_SCENARIOS } from "../../mock/data";
 
 export default function VrLibrary() {
+  const { activeChildId, vrSessions } = useApp();
+  const childSessions = vrSessions.filter((s) => s.childId === activeChildId);
+
   return (
     <div data-accent="coral">
       <SectionHeading
@@ -34,6 +38,29 @@ export default function VrLibrary() {
           );
         })}
       </div>
+
+      {childSessions.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-lg font-semibold text-ink mb-3">Recent VR sessions</h2>
+          <div className="flex flex-col gap-3">
+            {childSessions.slice(0, 5).map((s) => (
+              <Card key={s.id} className="flex items-center justify-between flex-wrap gap-3">
+                <div className="flex items-center gap-3">
+                  <CheckCircle2 size={20} className="text-sage-600 shrink-0" />
+                  <div>
+                    <p className="font-semibold text-ink text-sm m-0">{s.title}</p>
+                    <p className="text-xs text-ink-faint m-0">
+                      Language: {s.language} · Comfort: {s.comfortRating}/5 · {s.createdAt.slice(0, 10)}
+                    </p>
+                    {s.notes && <p className="text-xs text-ink-soft m-0 mt-1">"{s.notes}"</p>}
+                  </div>
+                </div>
+                <Pill tone="neutral">{s.completed ? "Completed" : "Paused early"}</Pill>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

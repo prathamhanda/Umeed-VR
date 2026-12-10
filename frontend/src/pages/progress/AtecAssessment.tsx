@@ -36,10 +36,12 @@ export default function AtecAssessment() {
   const answeredCount = Object.keys(answers).length;
 
   async function handleSubmitAtec() {
-    const speechScore = (answers[0] ?? 0) + (answers[1] ?? 0);
-    const sociabilityScore = (answers[2] ?? 0) + (answers[3] ?? 0);
-    const sensoryScore = (answers[4] ?? 0) + (answers[5] ?? 0);
-    const healthScore = (answers[6] ?? 0) + (answers[7] ?? 0);
+    // Questions are positively phrased ("Uses meaningful words..."); invert so "Very true" = 0 symptom points (lower = better)
+    const symptom = (idx: number) => Math.max(0, 2 - (answers[idx] ?? 0));
+    const speechScore = symptom(0) + symptom(1);
+    const sociabilityScore = symptom(2) + symptom(3);
+    const sensoryScore = symptom(4) + symptom(5);
+    const healthScore = symptom(6) + symptom(7);
     await addAtecEntry({
       childId: child.id,
       speechScore,
